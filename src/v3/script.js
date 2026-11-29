@@ -383,7 +383,7 @@
       s.vel.set(0, 0, 0);
       s.life = 24; s.fireT = 2.5 + Math.random(); s.turnT = 0;
       s.active = true; s.mesh.visible = true;
-      saucerAlert = 2.5;
+      saucerAlert = 2.5; callout('hostile', 'Hostile detected.');
       startWarble(s);
       return;
     }
@@ -397,7 +397,7 @@
     s.vel.copy(_d).multiplyScalar(s.small ? 26 : 16);
     s.life = 26; s.turnT = 2 + Math.random()*2; s.fireT = 1.5 + Math.random();
     s.active = true; s.mesh.visible = true;
-    saucerAlert = 2.5;
+    saucerAlert = 2.5; callout('hostile', 'Hostile detected.');
     startWarble(s);
   }
   function removeSaucer(s){
@@ -519,9 +519,7 @@
   let mouseDX = 0, hadLock = false;
   window.addEventListener('keydown', e => {
     const k = keyMap[e.key] || codeMap[e.code];
-    if ((e.key === 't' || e.key === 'T') && (mission === 'ready' || mission === 'lost')){ setMode(gameMode === 'trial' ? 'asteroids' : 'trial'); return; }
-    if (mission === 'ready' || (paused && mission === 'flying' && e.key !== 'Escape')) engage();
-    else if (mission === 'lost' && e.key === 'Enter') engage();
+    if (paused && overlayKey(e)) return; // map / briefing / debrief keys (see CAMPAIGN)
     if (k){ keys[k] = true; e.preventDefault(); }
     if (e.code === 'Space'){ e.preventDefault(); if (!e.repeat){ firing = true; fireQueued = true; } }
     if (e.key === 'm' || e.key === 'M') toggleMute();
@@ -544,7 +542,8 @@
 
   const engageEl = $('engage');
   let engageHideT = 0;
-  const ov = { scoreLbl:$('ov-score-lbl'), score:$('ov-score'), title:$('ov-title'), sub:$('ov-sub'), btn:$('ov-btn-txt'), mode:$('ov-mode') };
+  const ov = { scoreLbl:$('ov-score-lbl'), score:$('ov-score'), title:$('ov-title'), sub:$('ov-sub'), btn:$('ov-btn-txt'), mode:$('ov-mode'),
+    keys:$('ov-keys'), link:$('ov-link'), stars:$('ov-stars'), btnEl:$('ov-btn') };
   // mode picker: click a mode (doesn't start the game) or press T
   ov.mode.addEventListener('pointerdown', e => {
     e.stopPropagation();
@@ -573,6 +572,7 @@
     'THIRTEEN','FOURTEEN','FIFTEEN','SIXTEEN','SEVENTEEN','EIGHTEEN','NINETEEN','TWENTY'];
   function numWord(n){ return NUM_WORDS[n] || String(n); }
   let engaged = false, paused = true, mission = 'ready'; // ready | flying | lost
+  let ovState = 'map'; // which overlay is up: map | brief | pause | done | failed | play
   // one layout for every screen (Figma "Gamescreen Overlay"): score, big title, two-line subtitle, pill button, key bar
   // ---- fixed-width digits: each digit gets a cell as wide as the widest digit in the current font ----
   const _mc = document.createElement('canvas').getContext('2d');
@@ -609,13 +609,19 @@
   }
   function showOverlay(o){
     const showScore = o.score != null || o.scoreText != null;
-    ov.scoreLbl.hidden = ov.score.hidden = !showScore;
+    ov.scoreLbl.hidden = !(showScore || o.scoreLabel || o.stars != null);
+    ov.score.hidden = !showScore;
+    engageEl.classList.toggle('map', !!o.map);
+    engageEl.classList.toggle('debrief', !!o.debrief);
+    ov.keys.hidden = o.keys === false;
+    ov.link.hidden = !o.link; if (o.link) ov.link.textContent = o.link;
+    showStars(o.stars);
     ov.scoreLbl.textContent = o.scoreLabel || 'SCORE';
     if (showScore) setMono(ov.score, o.scoreText != null ? o.scoreText : o.score.toLocaleString(), true);
     ov.mode.hidden = !o.modes; paintModes();
     ov.title.textContent = o.title;
     ov.title.classList.toggle('cyan', !o.red);
-    ov.sub.innerHTML = '<div class="l1">' + o.line1 + '</div><div class="l2">' + o.line2 + '</div>';
+    ov.sub.innerHTML = '<div class="l1">' + (o.line1 || '') + '</div><div class="l2' + (o.white2 ? ' white' : '') + '">' + (o.line2 || '') + '</div>';
     ov.btn.textContent = o.button;
     clearTimeout(engageHideT);
     engageEl.hidden = false; void engageEl.offsetWidth; engageEl.classList.remove('out'); stage.classList.add('overlay-on'); viewportEl.classList.add('overlay-on');
@@ -625,30 +631,30 @@
   }
   function engage(){
     if (mission === 'lost') resetMission();
-    mission = 'flying'; engaged = true; paused = false; stage.classList.remove('overlay-on'); viewportEl.classList.remove('overlay-on');
+    mission = 'flying'; engaged = true; paused = false; ovState = 'play'; hushVoice(); stage.classList.remove('overlay-on'); viewportEl.classList.remove('overlay-on');
     engageEl.classList.add('out'); clearTimeout(engageHideT); engageHideT = setTimeout(() => { if (!paused) engageEl.hidden = true; }, 460);
     try { window.focus(); stage.focus({ preventScroll:true }); } catch(e){}
     lockPointer(); audio(); clock.getDelta();
   }
   function pause(){
-    paused = true; firing = false; for (const k in keys) keys[k] = false;
+    paused = true; firing = false; for (const k in keys) keys[k] = false; ovState = 'pause';
     if (gameMode === 'trial'){
       const n = Math.min(trial.next + 1, GATE_N);
       showOverlay({ scoreLabel:'LAP TIME', scoreText:fmtTime(trial.lap + trial.penalty), title:'PAUSED',
         line1:TRIAL_LEVELS[trialLevel].name + ' &nbsp;•&nbsp; GATE ' + n + ' OF ' + GATE_N + ' &nbsp;•&nbsp; ' + fmtTime(Math.max(0, trial.left)) + ' LEFT',
         line2: trial.goBack ? 'FLY BACK THROUGH GATE ' + n : trial.mustPass ? 'GATE ' + n + ' IS A MUST-PASS' : 'CLEAN GATES ADD TIME',
-        button:'RESUME' });
+        button:'RESUME', link:'ABORT · MISSION MAP' });
       if (document.pointerLockElement === stage) try { document.exitPointerLock(); } catch(e){}
       return;
     }
     const hl = hitsLeft();
-    showOverlay({ score, title:'PAUSED', line1:'ROUND ' + numWord(wave) + ' &nbsp;•&nbsp; ' + fmtTime(waveTime) + ' LEFT',
-      line2: waveBreak > 0 ? 'ROUND ' + numWord(wave+1) + ' INCOMING' : hl + (hl === 1 ? ' HIT' : ' HITS') + ' TO CLEAR', button:'RESUME' });
+    showOverlay({ score, title:'PAUSED', line1:missionTag() + ' &nbsp;•&nbsp; ' + fmtTime(waveTime) + ' LEFT',
+      line2: waveBreak > 0 ? 'NEXT ROUND INCOMING' : hl + (hl === 1 ? ' HIT' : ' HITS') + ' TO CLEAR', button:'RESUME', link:'ABORT · MISSION MAP' });
     if (document.pointerLockElement === stage) try { document.exitPointerLock(); } catch(e){}
   }
   // no preventDefault: it would stop the frame from taking keyboard focus
   viewportEl.addEventListener('pointerdown', () => { // whole window, not just the HUD stage
-    if (!engaged || paused){ engage(); return; }
+    if (!engaged || paused){ if (ovState === 'brief' || ovState === 'pause') engage(); return; }
     if (document.pointerLockElement !== stage) lockPointer();
     firing = true; fireQueued = true;
   });
@@ -683,7 +689,7 @@
     engine.g.gain.setTargetAtTime(on ? 0.03 + speedFrac*0.06 + t*0.24 : 0, now, 0.12);
     engine.lp.frequency.setTargetAtTime(110 + speedFrac*80 + t*300, now, 0.15);
   }
-  function toggleMute(){ muted = !muted; muteEl.textContent = muted ? 'SOUND OFF' : 'SOUND ON'; }
+  function toggleMute(){ muted = !muted; muteEl.textContent = muted ? 'SOUND OFF' : 'SOUND ON'; if (muted) hushVoice(); }
   function sfxPhaser(){
     const ac = audio(); if (!ac) return;
     const t = ac.currentTime, out = ac.createGain(), lp = ac.createBiquadFilter();
@@ -814,6 +820,7 @@
   let score = 0, energy = 100, cooldown = 0, energyDelay = 0, firing = false, nextSide = 1;
   let timeBump = 0, fireQueued = false;
   let wave = 1, waveTime = WAVE_TIME, waveBreak = 0, wavesCleared = 0;
+  let curM = 0, hitsTaken = 0, missionDoneT = 0; const calledOut = new Set(); // campaign: current mission, hits taken this mission, pause before the debrief
   let thrustAmt = 0, brakeAmt = 0, lockTarget = null, camT = 0;
 
   function fmtTime(s){
@@ -901,7 +908,8 @@
 
   function damageShip(amount, fromPos){
     if (shield <= 0){ sfxImpact(); endMission('HULL BREACH'); return false; }
-    shield = Math.max(0, shield - amount - Math.random()*10);
+    shield = Math.max(0, shield - amount - Math.random()*10); hitsTaken++;
+    if (shield > 0 && shield / SHIELD_MAX <= 1/3) callout('crit', 'Shields critical.');
     flashTimer = 0.18; regenDelay = 2.5; impactNote = 1.2; invuln = 0.8;
     el.hit.classList.add('on'); el.shipHit.classList.add('on'); damageSection(fromPos);
     shieldBlock.classList.remove('hit'); void shieldBlock.offsetWidth; shieldBlock.classList.add('hit');
@@ -921,13 +929,12 @@
     for (const k in keys) keys[k] = false;
     if (document.pointerLockElement === stage) try { document.exitPointerLock(); } catch(e){}
     // only mention rounds cleared when there were some, so a failure never reads like an achievement
-    if (gameMode === 'trial'){
-      showOverlay({ scoreLabel:'BEST TIME', scoreText: trialBest() ? fmtTime(trialBest()) : null, title:'MISSION FAILED', red:true, line1:reason,
-        line2:TRIAL_LEVELS[trialLevel].name + ' &nbsp;•&nbsp; GATE ' + Math.min(trial.next + 1, GATE_N) + ' OF ' + GATE_N + ' &nbsp;•&nbsp; ' + trial.clean + ' CLEAN', button:'TRY AGAIN', modes:true });
-      return;
-    }
-    const cleared = wavesCleared > 0 ? ' &nbsp;•&nbsp; ' + wavesCleared + (wavesCleared === 1 ? ' ROUND' : ' ROUNDS') + ' CLEARED' : '';
-    showOverlay({ score, title:'MISSION FAILED', red:true, line1:reason, line2:'ROUND ' + numWord(wave) + cleared, button:'TRY AGAIN', modes:true });
+    ovState = 'failed';
+    let l2;
+    if (gameMode === 'trial') l2 = 'GATE ' + Math.min(trial.next + 1, GATE_N) + ' OF ' + GATE_N + ' &nbsp;•&nbsp; ' + trial.clean + ' CLEAN';
+    else { const hl = hitsLeft(); l2 = hl + (hl === 1 ? ' HIT' : ' HITS') + ' LEFT TO CLEAR' + (wavesCleared > 0 ? ' &nbsp;•&nbsp; ' + wavesCleared + (wavesCleared === 1 ? ' ROUND' : ' ROUNDS') + ' CLEARED' : ''); }
+    showOverlay({ scoreLabel:missionLabel(curM), title:'MISSION FAILED', red:true, line1:reason, line2:l2, button:'TRY AGAIN', link:'MISSION MAP', keys:false, debrief:true });
+    say('Mission failed. ' + reason.toLowerCase() + '.');
   }
 
   function resetMission(){
@@ -942,7 +949,8 @@
     saucerAlert = 0; advText = ''; advPri = 99; advHold = 0;
     setTrialVisible(gameMode === 'trial');
     if (gameMode === 'trial'){ saucerTimer = Infinity; startTrial(); }
-    else { saucerTimer = 35; startWave(1); }
+    else { wave = MISSIONS[curM].start || 1; saucerTimer = 35; startWave(wave); }
+    hitsTaken = 0; missionDoneT = 0; calledOut.clear();
   }
 
   function fire(){
@@ -987,11 +995,11 @@
   // Level 2 is a different path with hostile saucers that pursue you and shoot.
   const COURSE_SCALE = 1.6; // stretches the layouts below on the ground plane; gate spacing and time per gate scale with it
   const TRIAL_LEVELS = [
-    { name:'LEVEL 1', seed:1701, hostiles:false, pts:[
+    { name:'COURSE 1', seed:1701, hostiles:false, pts:[
       [0,0,0],[0,0,-180],[60,6,-380],[220,14,-520],[420,8,-540],[580,-6,-420],[640,-18,-220],[560,-10,-20],
       [380,6,80],[200,20,40],[60,12,180],[-60,-4,360],[-260,-16,420],[-440,-8,300],[-500,8,80],[-420,18,-120],
       [-260,6,-200],[-180,0,-320] ] },
-    { name:'LEVEL 2', seed:4242, hostiles:true, pts:[  // breaks left, big sweeping loop, then a climbing run back across the top
+    { name:'COURSE 2', seed:4242, hostiles:true, pts:[  // breaks left, big sweeping loop, then a climbing run back across the top
       [0,0,0],[0,4,-170],[-70,14,-340],[-240,22,-430],[-430,12,-380],[-540,-6,-220],[-560,-20,-20],[-480,-14,170],
       [-320,0,280],[-140,14,300],[20,22,230],[180,10,140],[300,-8,10],[320,-20,-180],[220,-10,-340],[60,6,-470],
       [-80,16,-600],[-200,4,-720] ] },
@@ -1498,18 +1506,9 @@
     if (isBest) saveBest(total);
     gates[GATE_N-1].state = 'passed'; gates[GATE_N-1].fade = 0.6;
     sfxGate(true);
-    mission = 'lost'; paused = true; firing = false;
-    for (const k in keys) keys[k] = false;
-    if (document.pointerLockElement === stage) try { document.exitPointerLock(); } catch(e){}
-    let l2 = TRIAL_LEVELS[trialLevel].name + ' &nbsp;•&nbsp; ' + trial.clean + ' OF ' + GATE_N + ' GATES CLEAN';
-    if (prev && isBest) l2 += ' &nbsp;•&nbsp; ' + (prev - total).toFixed(2) + 'S FASTER';
-    else if (prev) l2 += ' &nbsp;•&nbsp; +' + (total - prev).toFixed(2) + 'S OFF YOUR BEST';
-    const more = trialLevel < TRIAL_LEVELS.length - 1;
-    if (more) l2 += ' &nbsp;•&nbsp; NEXT: NEW COURSE, HOSTILES INBOUND';
-    showOverlay({ scoreLabel: isBest ? 'NEW BEST' : 'BEST TIME', scoreText: fmtTime(isBest ? total : prev), title: more ? 'LEVEL CLEAR' : 'COURSE COMPLETE',
-      line1:'TIME ' + fmtTime(total) + (trial.penalty ? ' &nbsp;•&nbsp; INCLUDES +' + trial.penalty + 'S PENALTY' : ''), line2:l2,
-      button: more ? 'NEXT LEVEL' : 'RACE AGAIN', modes:true });
-    trialLevel = more ? trialLevel + 1 : 0; // the button starts the next level (or level 1 again after the last)
+    missionComplete({ stars:starsFor('trial', trial.missed),
+      line1:'TIME ' + fmtTime(total) + ' &nbsp;•&nbsp; ' + trial.clean + ' OF ' + GATE_N + ' GATES CLEAN &nbsp;•&nbsp; ' + hitsWord(),
+      note: prev && isBest ? 'NEW BEST TIME, ' + (prev - total).toFixed(2) + 'S FASTER' : !prev ? '' : 'BEST ' + fmtTime(prev) });
   }
 
   // ---------------------------------------------------------------
@@ -1565,8 +1564,223 @@
   const lockLabel = document.querySelector('#lock em');
 
   applyRockStyle();
-  resetMission();
-  showReady();
+
+  // ---------------------------------------------------------------
+  // CAMPAIGN — one pilot career across both games: time-trial missions first, then asteroids.
+  // Each mission is a small settings bundle; the map unlocks them in order, progress is saved in the browser.
+  // ---------------------------------------------------------------
+  const MISSIONS = [
+    { name:'FLIGHT CHECK', game:'trial', level:0, type:'TIME TRIAL · COURSE 1',
+      obj:'FLY THROUGH ALL ' + GATE_N + ' GATES BEFORE THE CLOCK RUNS OUT',
+      tip:'FOLLOW THE ARROWS &nbsp;•&nbsp; CLEAN GATES ADD TIME &nbsp;•&nbsp; MISS ONE AND THE NEXT IS A MUST-PASS',
+      voice:'Mission one. Flight check. Fly the course through all twenty gates before the clock runs out. Follow the arrows. Clean gates add time.' },
+    { name:'HOSTILE RUN', game:'trial', level:1, type:'TIME TRIAL · COURSE 2',
+      obj:'FINISH A NEW COURSE WITH HOSTILE SHIPS ON YOUR TAIL',
+      tip:'SHOOT A SAUCER DOWN FOR +2 S &nbsp;•&nbsp; DODGE THEIR FIRE &nbsp;•&nbsp; PHASERS: SPACE',
+      voice:'Mission two. Hostile run. A new course, with hostile ships in pursuit. Finish the course. Shoot them down to gain time.' },
+    { name:'THE BELT', game:'asteroids', start:1, rounds:1, type:'ASTEROIDS · 1 ROUND',
+      obj:'CLEAR EVERY ROCK BEFORE THE CLOCK RUNS OUT',
+      tip:'YOU CAN TURN 360° NOW &nbsp;•&nbsp; ROCKS SPLIT WHEN HIT &nbsp;•&nbsp; WATCH THE RADAR',
+      voice:'Mission three. The belt. You can now turn a full circle. Asteroids are closing in. Clear every rock before the clock runs out.' },
+    { name:'PINCER', game:'asteroids', start:3, rounds:1, type:'ASTEROIDS · 1 ROUND',
+      obj:'CLEAR A PINCER ATTACK COMING FROM THREE SIDES',
+      tip:'TURN TO MEET EACH FRONT &nbsp;•&nbsp; DON\'T LET THEM BOX YOU IN',
+      voice:'Mission four. Pincer. Rocks will converge from three directions at once. Clear them all.' },
+    { name:'HOSTILE CONTACT', game:'asteroids', start:4, rounds:2, type:'ASTEROIDS · 2 ROUNDS',
+      obj:'CLEAR TWO ROUNDS WITH HOSTILE SAUCERS IN THE FIELD',
+      tip:'SHIELDS ONLY RECHARGE BETWEEN ROUNDS &nbsp;•&nbsp; ONE HIT DESTROYS A SAUCER',
+      voice:'Mission five. Hostile contact. Clear two rounds with hostile saucers in the field. Shields only recharge between rounds.' },
+    { name:'COMING SOON', soon:true, type:'NEW GAME' },
+  ];
+  const PLAYABLE = MISSIONS.filter(m => !m.soon).length;
+  const RANKS = [[0,'CADET'],[3,'ENSIGN'],[6,'LIEUTENANT JG'],[9,'LIEUTENANT'],[12,'LT COMMANDER'],[15,'COMMANDER']];
+  const pad2 = n => String(n).padStart(2, '0');
+  function loadProg(){
+    try { const p = JSON.parse(localStorage.getItem('stta.campaign')); if (p && Array.isArray(p.stars)) return p; } catch(e){}
+    return { unlocked:1, stars:[] };
+  }
+  let prog = loadProg();
+  function saveProg(){ try { localStorage.setItem('stta.campaign', JSON.stringify(prog)); } catch(e){} }
+  const totalStars = () => prog.stars.reduce((a, b) => a + (b || 0), 0);
+  function rankFor(st){ let r = RANKS[0][1]; for (const [n, name] of RANKS) if (st >= n) r = name; return r; }
+  const missionLabel = i => 'MISSION ' + pad2(i + 1) + ' · ' + MISSIONS[i].name;
+  function missionTag(){ const M = MISSIONS[curM]; return 'MISSION ' + (curM + 1) + (M.rounds > 1 ? ' · ROUND ' + Math.min(wavesCleared + 1, M.rounds) + '/' + M.rounds : ''); }
+  const hitsWord = () => hitsTaken === 0 ? 'NO HITS TAKEN' : hitsTaken + (hitsTaken === 1 ? ' HIT' : ' HITS') + ' TAKEN';
+  // stars: finish = 1; few hits (and few missed gates) = 2; a clean run = 3
+  function starsFor(kind, missed){
+    if (kind === 'trial'){ if (missed === 0 && hitsTaken <= 1) return 3; if (missed <= 2 && hitsTaken <= 3) return 2; return 1; }
+    if (hitsTaken <= 1) return 3; if (hitsTaken <= 3) return 2; return 1;
+  }
+  const STAR_SVG = '<svg class="star" viewBox="0 0 24 24"><path d="M12 2.6l2.8 6.1 6.6.7-4.9 4.5 1.4 6.5L12 17.1l-5.9 3.3 1.4-6.5-4.9-4.5 6.6-.7z"/></svg>';
+  let starTimers = [];
+  function showStars(n){
+    for (const t of starTimers) clearTimeout(t); starTimers = [];
+    ov.stars.hidden = n == null; if (n == null) return;
+    ov.stars.innerHTML = STAR_SVG.repeat(3);
+    const els = ov.stars.querySelectorAll('.star');
+    els.forEach((e, i) => { if (i < n) e.classList.add('on');
+      starTimers.push(setTimeout(() => { e.classList.add('in'); if (i < n) sfxStar(i); }, 450 + i * 320)); });
+  }
+  function sfxStar(i){
+    const ac = audio(); if (!ac) return;
+    const t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain();
+    o.type = 'sine'; o.frequency.value = [880, 1175, 1568][i];
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.1, t+0.01); g.gain.exponentialRampToValueAtTime(0.0001, t+0.4);
+    o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t+0.45);
+  }
+  function paintKeys(M){
+    const k = [['DODGE','WASD'], ['TURN','L / R'], [M.game === 'trial' ? 'BOOST' : 'THRUST','E'], ['BRAKE','Q'], ['FIRE','SPACE'], ['PAUSE','ESC']];
+    ov.keys.innerHTML = k.map(([a, b]) => '<div class="k"><i>' + a + '</i><b>' + b + '</b></div>').join('<div class="div"></div>');
+  }
+
+  // --- voice: the browser's speech synthesis as a placeholder ship computer (swap for recorded lines later)
+  const canSpeak = 'speechSynthesis' in window;
+  let voice = null;
+  function pickVoice(){
+    const vs = speechSynthesis.getVoices();
+    for (const re of [/Samantha/i, /Google UK English Female/i, /Aria/i, /Jenny/i, /Zira/i, /Serena/i, /Karen/i, /Moira/i, /Google US English/i]){
+      const v = vs.find(x => re.test(x.name)); if (v) return v;
+    }
+    return vs.find(x => /^en/i.test(x.lang)) || null;
+  }
+  if (canSpeak){ voice = pickVoice(); speechSynthesis.onvoiceschanged = () => { voice = pickVoice(); }; }
+  function sfxComm(){ // two-tone comm chirp before the computer speaks
+    const ac = audio(); if (!ac) return;
+    const t = ac.currentTime;
+    [1320, 1760].forEach((f, i) => {
+      const o = ac.createOscillator(), g = ac.createGain(), t0 = t + i*0.09;
+      o.type = 'sine'; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.05, t0+0.01); g.gain.exponentialRampToValueAtTime(0.0001, t0+0.08);
+      o.connect(g); g.connect(ac.destination); o.start(t0); o.stop(t0+0.1);
+    });
+  }
+  let sayT = 0;
+  function say(text){
+    if (muted || !canSpeak || !text) return;
+    try {
+      speechSynthesis.cancel(); clearTimeout(sayT); sfxComm();
+      const u = new SpeechSynthesisUtterance(text);
+      if (voice) u.voice = voice; u.rate = 0.98; u.pitch = 0.85; u.volume = 0.9;
+      sayT = setTimeout(() => speechSynthesis.speak(u), 220);
+    } catch(e){}
+  }
+  function hushVoice(){ if (canSpeak) try { clearTimeout(sayT); speechSynthesis.cancel(); } catch(e){} }
+  function callout(key, text){ if (calledOut.has(key)) return; calledOut.add(key); say(text); }
+  const SAY_NUM = ['one','two','three','four','five','six'];
+
+  // --- screens
+  const briefed = new Set();
+  let selM = 0;
+  function loadMission(i){
+    curM = i; const M = MISSIONS[i];
+    gameMode = M.game; if (M.game === 'trial') trialLevel = M.level;
+    mission = 'ready'; paused = true; resetMission();
+  }
+  function btnLabel(){ return prog.stars[selM] ? 'REPLAY' : 'LAUNCH'; }
+  function renderMap(){
+    const cards = $('map-cards');
+    for (const c of cards.querySelectorAll('.mcard')) c.remove();
+    MISSIONS.forEach((M, i) => {
+      const locked = M.soon || i >= prog.unlocked, done = !!prog.stars[i];
+      const c = document.createElement('div');
+      c.className = 'mcard' + (locked ? ' locked' : '') + (done ? ' done' : '') + (M.soon ? ' soon' : '') + (i === selM && !locked ? ' sel' : '');
+      c.innerHTML = '<div class="num">' + (M.soon ? 'NEXT' : 'MISSION ' + pad2(i + 1)) + '</div>'
+        + '<div class="state">' + (M.soon ? 'SOON' : locked ? 'LOCKED' : done ? 'COMPLETE' : 'READY') + '</div>'
+        + '<div class="name">' + M.name + '</div><div class="type">' + M.type + '</div>'
+        + (M.soon ? '' : '<div class="stars">' + [0,1,2].map(s => STAR_SVG.replace('class="star"', 'class="star' + (s < (prog.stars[i] || 0) ? ' on' : '') + '"')).join('') + '</div>');
+      if (!locked){
+        c.addEventListener('pointerdown', e => { e.stopPropagation(); if (selM !== i){ selM = i; loadMission(i); renderMap(); ov.btn.textContent = btnLabel(); } });
+        c.addEventListener('dblclick', e => { e.stopPropagation(); showBrief(i); });
+      }
+      cards.appendChild(c);
+    });
+    const done = prog.stars.filter(Boolean).length;
+    $('map-track').firstElementChild.style.width = (Math.max(0, Math.min(prog.unlocked, PLAYABLE) - 1) * 268) + 'px';
+    $('map-sub').innerHTML = '<b>' + totalStars() + '</b> / ' + PLAYABLE * 3 + ' STARS &nbsp;•&nbsp; <b>' + done + '</b> OF ' + PLAYABLE + ' MISSIONS COMPLETE';
+  }
+  function showMap(){
+    hushVoice(); ovState = 'map';
+    if (curM !== selM || mission !== 'ready') loadMission(selM); // the selected mission's scene sits behind the map
+    renderMap();
+    showOverlay({ map:true, scoreLabel:'PILOT RANK', scoreText:rankFor(totalStars()), title:'', button:btnLabel(), keys:false });
+    resetArm = false; $('map-reset').textContent = 'RESET PROGRESS';
+  }
+  function showBrief(i){
+    ovState = 'brief';
+    if (curM !== i || mission !== 'ready') loadMission(i);
+    const M = MISSIONS[i];
+    paintKeys(M);
+    showOverlay({ scoreLabel:'MISSION ' + pad2(i + 1) + ' OF ' + pad2(PLAYABLE), title:M.name, line1:M.obj, line2:M.tip,
+      button:'ENGAGE', link:'MISSION MAP' });
+    // full briefing the first time; a short call on replays
+    say(briefed.has(i) ? 'Mission ' + SAY_NUM[i] + '. ' + M.name.toLowerCase() + '.' : M.voice);
+    briefed.add(i);
+  }
+  function missionComplete(r){
+    mission = 'lost'; paused = true; firing = false; ovState = 'done';
+    for (const k in keys) keys[k] = false;
+    if (document.pointerLockElement === stage) try { document.exitPointerLock(); } catch(e){}
+    const i = curM, before = rankFor(totalStars());
+    prog.stars[i] = Math.max(prog.stars[i] || 0, r.stars);
+    prog.unlocked = Math.max(prog.unlocked, Math.min(i + 2, PLAYABLE));
+    saveProg();
+    const rank = rankFor(totalStars()), promoted = rank !== before;
+    const next = i + 1 < PLAYABLE ? i + 1 : -1;
+    selM = next >= 0 ? next : i;
+    let l2 = promoted ? 'PROMOTED TO ' + rank : r.note ? r.note : '';
+    if (!promoted) l2 += (l2 ? ' &nbsp;•&nbsp; ' : '') + (next >= 0 ? 'NEXT: ' + MISSIONS[next].name : 'ALL MISSIONS COMPLETE &nbsp;•&nbsp; NEW GAME COMING SOON');
+    showOverlay({ scoreLabel:missionLabel(i), stars:r.stars, title:'MISSION COMPLETE', line1:r.line1, line2:l2, white2:promoted,
+      button: next >= 0 ? 'NEXT MISSION' : 'MISSION MAP', link: next >= 0 ? 'MISSION MAP' : 'REPLAY MISSION', keys:false, debrief:true });
+    say('Mission complete.' + (promoted ? ' Promoted to ' + rank.toLowerCase().replace('lt ', 'lieutenant ').replace(' jg', ' junior grade') + '.' : ''));
+  }
+  function finishAsteroids(){
+    missionComplete({ stars:starsFor('asteroids'),
+      line1:'SCORE ' + score.toLocaleString() + ' &nbsp;•&nbsp; ' + hitsWord() + ' &nbsp;•&nbsp; ' + fmtTime(waveTime) + ' LEFT ON THE CLOCK' });
+  }
+  function primaryAction(){
+    if (ovState === 'map') showBrief(selM);
+    else if (ovState === 'brief' || ovState === 'pause') engage();
+    else if (ovState === 'done'){ if (selM !== curM) showBrief(selM); else showMap(); }
+    else if (ovState === 'failed'){ loadMission(curM); engage(); say('Mission ' + SAY_NUM[curM] + '. Engage.'); }
+  }
+  function linkAction(){
+    if (ovState === 'done' && selM === curM && !(curM + 1 < PLAYABLE)) showBrief(curM); // REPLAY MISSION after the last one
+    else showMap();
+  }
+  ov.btnEl.addEventListener('pointerdown', e => { e.stopPropagation(); primaryAction(); });
+  ov.link.addEventListener('pointerdown', e => { e.stopPropagation(); linkAction(); });
+  // reset progress: two clicks, no browser dialog
+  let resetArm = false;
+  $('map-reset').addEventListener('pointerdown', e => {
+    e.stopPropagation();
+    if (!resetArm){ resetArm = true; e.target.textContent = 'CLICK AGAIN TO RESET ALL PROGRESS'; return; }
+    prog = { unlocked:1, stars:[] }; saveProg(); selM = 0; briefed.clear(); showMap();
+  });
+  function overlayKey(e){
+    if (e.key === 'm' || e.key === 'M' || e.key === 'f' || e.key === 'F' || e.key === 'l' || e.key === 'L') return false;
+    if (ovState === 'map'){
+      if (e.key === 'Enter' || e.code === 'Space'){ e.preventDefault(); showBrief(selM); }
+      else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft'){
+        const n = selM + (e.key === 'ArrowRight' ? 1 : -1);
+        if (n >= 0 && n < Math.min(prog.unlocked, PLAYABLE)){ selM = n; loadMission(n); renderMap(); ov.btn.textContent = btnLabel(); }
+      }
+      return true;
+    }
+    if (ovState === 'brief'){ if (e.key === 'Escape'){ showMap(); return true; } engage(); return false; }
+    if (ovState === 'pause'){ if (e.key === 'Escape') return true; engage(); return false; }
+    if (ovState === 'done' || ovState === 'failed'){
+      if (e.key === 'Enter' || e.code === 'Space'){ e.preventDefault(); primaryAction(); }
+      else if (e.key === 'Escape') showMap();
+      return true;
+    }
+    return false;
+  }
+  function campaignInit(){
+    selM = Math.min(prog.unlocked, PLAYABLE) - 1;
+    loadMission(selM);
+    showMap();
+  }
+  campaignInit();
 
   let idleAmt = 1;
   function animate(){
@@ -1758,10 +1972,13 @@
           const bonus = Math.floor(waveTime * 100);
           score += bonus; wavesCleared++; waveBreak = 3; banner = 3; lastBonus = bonus;
           shield = Math.min(SHIELD_MAX, shield + 60); repairDamage(false);
+          if (wavesCleared >= (MISSIONS[curM].rounds || 1)){ waveBreak = Infinity; missionDoneT = 1.6; } // last round: debrief shortly
+          else say('Round cleared.');
         } else if (waveTime <= 0) endMission('OUT OF TIME');
       }
     }
     if (banner > 0) banner -= dt;
+    if (missionDoneT > 0){ missionDoneT -= dt; if (missionDoneT <= 0) finishAsteroids(); }
 
     if (actx) updateEngine(thrustAmt, ship.vel.length() / MAX_SPEED);
     updateHud(dt, bestDist, turnFeel);
@@ -1778,8 +1995,8 @@
     setMono(el.velocity, Math.max(0, Math.round(speed*1.2) + (speed > 1 ? jitterV : 0)));
     const left = rocksAlive();
     const hl = hitsLeft();
-    el.dist.textContent = trialOn ? 'L' + (trialLevel + 1) + ' · GATE ' + Math.min(trial.next + 1, GATE_N) + '/' + GATE_N + ' · LAP ' + fmtTime(trial.lap + trial.penalty)
-      : waveBreak > 0 ? 'ROUND ' + (wave+1) + ' INCOMING' : 'ROUND ' + wave + ' · ' + hl + (hl === 1 ? ' HIT' : ' HITS') + ' TO CLEAR';
+    el.dist.textContent = trialOn ? 'MISSION ' + (curM + 1) + ' · GATE ' + Math.min(trial.next + 1, GATE_N) + '/' + GATE_N + ' · LAP ' + fmtTime(trial.lap + trial.penalty)
+      : missionDoneT > 0 ? 'MISSION COMPLETE' : waveBreak > 0 ? 'NEXT ROUND INCOMING' : missionTag() + ' · ' + hl + (hl === 1 ? ' HIT' : ' HITS') + ' TO CLEAR';
     if (timeBump > 0){ timeBump -= dt; }
     el.time.style.filter = timeBump > 0 ? 'drop-shadow(0 0 8px #0bd5ed) brightness(1.4)' : '';
 

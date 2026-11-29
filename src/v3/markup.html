@@ -273,6 +273,58 @@
   #ov-mode span.on{ color:#fff; text-shadow:0 0 10px rgba(209,250,255,.6); }
   #ov-mode i{ font-style:normal; font-weight:800; font-size:13px; letter-spacing:0; color:var(--cyan);
     border:1px solid rgba(11,213,237,.6); border-radius:4px; padding:5px 8px; line-height:1; }
+
+  /* ---------- campaign: mission map, briefing, debrief (placeholder design in the overlay style) ---------- */
+  #engage.map #ov-title, #engage.map #ov-sub, #engage.map #ov-keys{ display:none; }
+  #engage:not(.map) #ov-map{ display:none; }
+  #engage.map #ov-btn{ top:742px; }
+  #engage.map, #engage.debrief{ cursor:default; }
+  #ov-btn{ cursor:pointer; }
+  #ov-map{ left:0; top:0; width:1920px; height:1080px; white-space:normal !important; pointer-events:none; }
+  #map-title{ position:absolute; left:50%; top:262px; transform:translateX(-50%); font-family:var(--f-ext); font-weight:var(--ext-w);
+    font-size:52px; line-height:1; letter-spacing:-0.04em; color:var(--cyan); text-shadow:0 0 12px rgba(11,213,237,.6); white-space:nowrap; }
+  #map-sub{ position:absolute; left:50%; top:338px; transform:translateX(-50%); font-family:var(--f-num); font-weight:500; font-size:20px;
+    letter-spacing:.08em; color:#fff; white-space:nowrap; text-box:trim-both cap alphabetic; }
+  #map-sub b{ color:var(--cyan); font-weight:700; }
+  #map-cards{ position:absolute; left:168px; top:410px; width:1584px; height:250px; display:flex; gap:24px; pointer-events:auto; }
+  /* the track line the missions sit on; the lit part grows with progress */
+  #map-track, #map-track i{ position:absolute; left:120px; top:125px; height:2px; background:#044760; }
+  #map-track{ width:1340px; }
+  #map-track i{ left:0; top:0; background:linear-gradient(90deg, var(--ice), var(--cyan)); box-shadow:0 0 8px var(--cyan); transition:width .6s ease; }
+  .mcard{ position:relative; flex:0 0 244px; height:250px; border:1px solid #253b3d; border-radius:10px; background:rgba(0,8,13,.97);
+    padding:26px 22px; display:flex; flex-direction:column; gap:14px; cursor:pointer; transition:border-color .25s, box-shadow .25s, transform .2s, opacity .25s; }
+  .mcard:hover{ border-color:rgba(11,213,237,.7); transform:translateY(-3px); }
+  .mcard .num{ font-family:var(--f-num); font-weight:700; font-size:15px; letter-spacing:.18em; color:var(--cyan); background:none; filter:none; -webkit-text-fill-color:currentColor; }
+  .mcard .name{ font-family:var(--f-ext); font-weight:var(--ext-w); font-size:27px; line-height:1.05; letter-spacing:-0.03em; color:#fff; min-height:58px; }
+  .mcard .type{ font-family:var(--f-num); font-weight:500; font-size:12px; letter-spacing:.1em; white-space:nowrap; color:var(--ice); opacity:.7; }
+  .mcard .stars{ display:flex; gap:8px; margin-top:auto; }
+  .mcard .state{ position:absolute; right:22px; bottom:30px; font-family:var(--f-num); font-weight:800; font-size:11px; letter-spacing:.16em; color:var(--cyan); }
+  .mcard.done{ border-color:rgba(11,213,237,.45); }
+  .mcard.sel{ border-color:var(--cyan); box-shadow:0 0 0 1px var(--cyan), 0 0 26px rgba(11,213,237,.45), inset 0 0 24px rgba(11,213,237,.18);
+    animation:cardPulse 2.6s ease-in-out infinite; }
+  .mcard.locked{ opacity:.38; cursor:not-allowed; }
+  .mcard.locked:hover{ transform:none; border-color:#253b3d; }
+  .mcard.locked .state{ color:var(--ice); }
+  .mcard.soon .name{ color:var(--ice); }
+  @keyframes cardPulse{ 50%{ box-shadow:0 0 0 1px var(--cyan), 0 0 40px rgba(11,213,237,.6), inset 0 0 30px rgba(11,213,237,.25); } }
+  .star{ width:26px; height:26px; display:block; }
+  .star path{ fill:none; stroke:#2b6c78; stroke-width:1.6; }
+  .star.on path{ fill:var(--cyan); stroke:var(--ice); filter:drop-shadow(0 0 4px var(--cyan)); }
+  #map-hint{ position:absolute; left:50%; top:900px; transform:translateX(-50%); font-family:var(--f-num); font-weight:500; font-size:13px;
+    letter-spacing:.14em; color:var(--ice); opacity:.6; white-space:nowrap; }
+  #map-reset{ position:absolute; right:84px; top:990px; font-family:var(--f-num); font-weight:500; font-size:11px; letter-spacing:.16em;
+    color:var(--ice); opacity:.45; cursor:pointer; pointer-events:auto; white-space:nowrap; }
+  #map-reset:hover{ opacity:.9; color:#ff9a97; }
+  /* stars on the debrief (sit where the score number goes) */
+  #ov-stars{ left:50%; top:150px; transform:translateX(-50%); display:flex; gap:18px; }
+  #ov-stars .star{ width:58px; height:58px; opacity:0; transform:scale(.4); transition:opacity .35s, transform .45s cubic-bezier(.3,1.6,.5,1); }
+  #ov-stars .star.in{ opacity:1; transform:none; }
+  /* secondary text link under the main button (MISSION MAP / ABORT) */
+  #ov-link{ left:50%; top:752px; transform:translateX(-50%); font-family:var(--f-num); font-weight:700; font-size:16px; letter-spacing:.16em;
+    color:rgba(11,213,237,.6); cursor:pointer; padding:10px 18px; transition:color .2s, text-shadow .2s; }
+  #ov-link:hover{ color:#fff; text-shadow:0 0 10px rgba(209,250,255,.6); }
+  #ov-sub .l1 .promo{ color:#fff; }
+  #ov-sub .l2.white{ color:#fff; }
 </style>
 
 <div id="viewport" class="overlay-on">
@@ -364,10 +416,19 @@
   </div>
   <div id="engage" role="button" aria-label="Start game">
     <div class="ov" id="ov-score-lbl">SCORE</div>
+    <div class="ov" id="ov-stars" hidden></div>
     <div class="ov num trim" id="ov-score">0</div>
     <div class="ov cyan" id="ov-title">ROUND ONE</div>
     <div class="ov" id="ov-sub"><div class="l1">THE ASTEROIDS ARE COMING FOR YOU</div><div class="l2">CLEAR THEM BEFORE THE CLOCK RUNS OUT &nbsp;•&nbsp; EACH ROUND GETS HARDER</div></div>
     <div class="ov" id="ov-btn"><span id="ov-btn-txt">ENGAGE</span></div>
+    <div class="ov" id="ov-link" hidden>MISSION MAP</div>
+    <div class="ov" id="ov-map">
+      <div id="map-title">SHUTTLECRAFT CERTIFICATION</div>
+      <div id="map-sub"></div>
+      <div id="map-cards"><div id="map-track"><i></i></div></div>
+      <div id="map-hint">CLICK A MISSION TO SELECT &nbsp;•&nbsp; ENTER TO LAUNCH</div>
+      <div id="map-reset">RESET PROGRESS</div>
+    </div>
     <div class="ov" id="ov-mode"><span data-mode="asteroids">ASTEROIDS</span><i>T</i><span data-mode="trial">TIME TRIAL</span></div>
     <div class="ov" id="ov-keys">
       <div class="k"><i>DODGE</i><b>WASD</b></div><div class="div"></div>

@@ -3,7 +3,7 @@
 A first-person, 360° take on classic *Asteroids*, played through a starship viewscreen HUD designed in Figma.
 Single-file HTML + three.js — no install, no build step needed to play.
 
-**Play:** open `index.html` in a browser (Chrome recommended), click **ENGAGE**.
+**Play:** open `index.html` in a browser (Chrome recommended), pick a mission on the map and click **LAUNCH**.
 
 ## Controls
 
@@ -17,33 +17,50 @@ Single-file HTML + three.js — no install, no build step needed to play.
 | Pause | Esc |
 | Sound / rock style / font weight | M / L / F |
 
-## How it plays
+## Campaign — Shuttlecraft Certification
 
-- Every round has a fixed clock (01:14:03). Nothing adds time — clear every rock before it runs out.
-- Large rocks split into 2 medium, then 2 small (7 hits per large rock). Leftover time becomes bonus points.
-- Rocks hunt you, each from its own side; from round 3 they come as a pincer from 3+ directions at once.
-- Shields only recharge (+60) when you clear a round. Rams and saucer fire drain them; a hit at 0 ends the mission.
-- Hostile saucers show up from time to time and shoot back. One phaser hit takes them out.
-- The radar (top right) and the hint line under the alert slot tell you where the danger is and what to do.
+The game opens on a **mission map**. Missions unlock in order; your progress, stars and pilot rank are saved in the
+browser (`localStorage`, key `stta.campaign`). **RESET PROGRESS** (bottom right of the map, click twice) starts over.
 
-## Time Trial mode
+| # | Mission | Game | Goal |
+|---|---|---|---|
+| 1 | Flight Check | Time Trial · course 1 | Fly all 20 gates before the clock runs out |
+| 2 | Hostile Run | Time Trial · course 2 | Finish a new course with hostile saucers in pursuit |
+| 3 | The Belt | Asteroids · round 1 | Clear every rock |
+| 4 | Pincer | Asteroids · round 3 | Clear a pincer attack from three sides |
+| 5 | Hostile Contact | Asteroids · rounds 4–5 | Clear two rounds with saucers in the field |
+| 6 | Coming soon | Next game | — |
 
-Pick **TIME TRIAL** on the start screen (click it, or press **T**). The choice is remembered.
+- **Flow:** map → briefing (objective, tip, controls; a ship-computer voice reads it) → mission → debrief
+  (1–3 stars, stats, promotions) → next mission. Failing offers TRY AGAIN or the map; Esc on the pause screen
+  can abort to the map.
+- **Stars:** finishing = 1. Two or three for few hits taken (and, in time trials, few missed gates): 3 stars = at most
+  one hit and no missed gates.
+- **Rank** comes from total stars: Cadet → Ensign (3) → Lieutenant JG (6) → Lieutenant (9) → Lt Commander (12) →
+  Commander (15).
+- **Voice:** the browser's built-in speech (a placeholder until recorded lines exist). Full briefing the first time,
+  a short call on replays, plus a few callouts in play (shields critical, hostile detected, round cleared).
+  M mutes it with the other sounds; clicking ENGAGE cuts it off.
+- **Keys on the map:** ←/→ select, Enter launch. Briefing: any key or click engages, Esc back to the map.
+  Debrief: Enter = main button, Esc = map.
+- Missions are defined in the `MISSIONS` list near the end of `src/v3/script.js` (game, course/level or start round,
+  rounds, briefing text, voice line), so adding one is mostly a new entry.
 
-- Fly a fixed course of 20 gates through an asteroid field. Two rails of glowing arrows (from `Arrow.svg`) trace
-  the line; the stretch up to the next gate is lit, with pulses chasing toward it.
+### Time Trial rules (missions 1–2)
+
+- Fly a fixed course of 20 gates through an asteroid field. Two rails of glowing arrows trace the line; the stretch
+  up to the next gate is lit, with pulses chasing toward it.
 - The clock starts at 15 s. Every clean gate adds time (about 3.8 s, capped at 40 s).
 - Miss a gate: −3 s (also added to your lap time), and the **next gate turns amber: a must-pass**.
   Miss a must-pass (or the finish) and you have to turn back and fly through it. A clean pass clears the strike.
-- Rocks don't hunt you here; they're a fixed field around the course (the same every run). Hitting one still
-  drains shields, and phasers clear them.
-- The ship grips in turns (sideways drift bleeds off), so it follows its nose through the course.
-- HUD: the hint line calls the line (`GATE 4/20 · BEAR LEFT · CLIMB`), a tag over the next gate shows its range,
-  a cyan edge arrow points to it when it's off-screen, and the radar shows the course and the next gate.
-- Your best time is saved in the browser (`localStorage`) and shown on the start and results screens.
-- **Level 2:** clearing level 1 unlocks **NEXT LEVEL**, a different course where red hostile saucers pursue you: they
-  ride along ahead of you, weave, and fire back. Shoot one down for +2 s. Finishing level 2 goes back to level 1
-  (**RACE AGAIN**); failing a level retries that level. Best times are kept per level.
+- Rocks don't hunt you here; they're a fixed field around the course. Hitting one still drains shields.
+- Course 2 adds red hostile saucers that ride ahead of you, weave and fire back. Shoot one down for +2 s.
+- Best times are kept per course.
+
+### Asteroids rules (missions 3–5)
+
+- Each round has a fixed clock (01:14:03). Large rocks split twice (7 hits each); rocks hunt you from all sides.
+- Shields only recharge (+60) when you clear a round. A hit at 0 shields ends the mission.
 
 ## Project layout
 
