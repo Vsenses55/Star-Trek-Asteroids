@@ -383,7 +383,7 @@
       s.vel.set(0, 0, 0);
       s.life = 24; s.fireT = 2.5 + Math.random(); s.turnT = 0;
       s.active = true; s.mesh.visible = true;
-      saucerAlert = 2.5; callout('hostile', 'Hostile detected.');
+      saucerAlert = 2.5;
       startWarble(s);
       return;
     }
@@ -397,7 +397,7 @@
     s.vel.copy(_d).multiplyScalar(s.small ? 26 : 16);
     s.life = 26; s.turnT = 2 + Math.random()*2; s.fireT = 1.5 + Math.random();
     s.active = true; s.mesh.visible = true;
-    saucerAlert = 2.5; callout('hostile', 'Hostile detected.');
+    saucerAlert = 2.5;
     startWarble(s);
   }
   function removeSaucer(s){
@@ -631,7 +631,7 @@
   }
   function engage(){
     if (mission === 'lost') resetMission();
-    mission = 'flying'; engaged = true; paused = false; ovState = 'play'; hushVoice(); stage.classList.remove('overlay-on'); viewportEl.classList.remove('overlay-on');
+    mission = 'flying'; engaged = true; paused = false; ovState = 'play'; stage.classList.remove('overlay-on'); viewportEl.classList.remove('overlay-on');
     engageEl.classList.add('out'); clearTimeout(engageHideT); engageHideT = setTimeout(() => { if (!paused) engageEl.hidden = true; }, 460);
     try { window.focus(); stage.focus({ preventScroll:true }); } catch(e){}
     lockPointer(); audio(); clock.getDelta();
@@ -689,7 +689,7 @@
     engine.g.gain.setTargetAtTime(on ? 0.03 + speedFrac*0.06 + t*0.24 : 0, now, 0.12);
     engine.lp.frequency.setTargetAtTime(110 + speedFrac*80 + t*300, now, 0.15);
   }
-  function toggleMute(){ muted = !muted; muteEl.textContent = muted ? 'SOUND OFF' : 'SOUND ON'; if (muted) hushVoice(); }
+  function toggleMute(){ muted = !muted; muteEl.textContent = muted ? 'SOUND OFF' : 'SOUND ON'; }
   function sfxPhaser(){
     const ac = audio(); if (!ac) return;
     const t = ac.currentTime, out = ac.createGain(), lp = ac.createBiquadFilter();
@@ -820,7 +820,7 @@
   let score = 0, energy = 100, cooldown = 0, energyDelay = 0, firing = false, nextSide = 1;
   let timeBump = 0, fireQueued = false;
   let wave = 1, waveTime = WAVE_TIME, waveBreak = 0, wavesCleared = 0;
-  let curM = 0, hitsTaken = 0, missionDoneT = 0; const calledOut = new Set(); // campaign: current mission, hits taken this mission, pause before the debrief
+  let curM = 0, hitsTaken = 0, missionDoneT = 0; // campaign: current mission, hits taken this mission, pause before the debrief
   let thrustAmt = 0, brakeAmt = 0, lockTarget = null, camT = 0;
 
   function fmtTime(s){
@@ -909,7 +909,6 @@
   function damageShip(amount, fromPos){
     if (shield <= 0){ sfxImpact(); endMission('HULL BREACH'); return false; }
     shield = Math.max(0, shield - amount - Math.random()*10); hitsTaken++;
-    if (shield > 0 && shield / SHIELD_MAX <= 1/3) callout('crit', 'Shields critical.');
     flashTimer = 0.18; regenDelay = 2.5; impactNote = 1.2; invuln = 0.8;
     el.hit.classList.add('on'); el.shipHit.classList.add('on'); damageSection(fromPos);
     shieldBlock.classList.remove('hit'); void shieldBlock.offsetWidth; shieldBlock.classList.add('hit');
@@ -934,7 +933,6 @@
     if (gameMode === 'trial') l2 = 'GATE ' + Math.min(trial.next + 1, GATE_N) + ' OF ' + GATE_N + ' &nbsp;•&nbsp; ' + trial.clean + ' CLEAN';
     else { const hl = hitsLeft(); l2 = hl + (hl === 1 ? ' HIT' : ' HITS') + ' LEFT TO CLEAR' + (wavesCleared > 0 ? ' &nbsp;•&nbsp; ' + wavesCleared + (wavesCleared === 1 ? ' ROUND' : ' ROUNDS') + ' CLEARED' : ''); }
     showOverlay({ scoreLabel:missionLabel(curM), title:'MISSION FAILED', red:true, line1:reason, line2:l2, button:'TRY AGAIN', link:'MISSION MAP', keys:false, debrief:true });
-    say('Mission failed. ' + reason.toLowerCase() + '.');
   }
 
   function resetMission(){
@@ -950,7 +948,7 @@
     setTrialVisible(gameMode === 'trial');
     if (gameMode === 'trial'){ saucerTimer = Infinity; startTrial(); }
     else { wave = MISSIONS[curM].start || 1; saucerTimer = 35; startWave(wave); }
-    hitsTaken = 0; missionDoneT = 0; calledOut.clear();
+    hitsTaken = 0; missionDoneT = 0;
   }
 
   function fire(){
@@ -1572,24 +1570,19 @@
   const MISSIONS = [
     { name:'FLIGHT CHECK', game:'trial', level:0, type:'TIME TRIAL · COURSE 1',
       obj:'FLY THROUGH ALL ' + GATE_N + ' GATES BEFORE THE CLOCK RUNS OUT',
-      tip:'FOLLOW THE ARROWS &nbsp;•&nbsp; CLEAN GATES ADD TIME &nbsp;•&nbsp; MISS ONE AND THE NEXT IS A MUST-PASS',
-      voice:'Mission one. Flight check. Fly the course through all twenty gates before the clock runs out. Follow the arrows. Clean gates add time.' },
+      tip:'FOLLOW THE ARROWS &nbsp;•&nbsp; CLEAN GATES ADD TIME &nbsp;•&nbsp; MISS ONE AND THE NEXT IS A MUST-PASS' },
     { name:'HOSTILE RUN', game:'trial', level:1, type:'TIME TRIAL · COURSE 2',
       obj:'FINISH A NEW COURSE WITH HOSTILE SHIPS ON YOUR TAIL',
-      tip:'SHOOT A SAUCER DOWN FOR +2 S &nbsp;•&nbsp; DODGE THEIR FIRE &nbsp;•&nbsp; PHASERS: SPACE',
-      voice:'Mission two. Hostile run. A new course, with hostile ships in pursuit. Finish the course. Shoot them down to gain time.' },
+      tip:'SHOOT A SAUCER DOWN FOR +2 S &nbsp;•&nbsp; DODGE THEIR FIRE &nbsp;•&nbsp; PHASERS: SPACE' },
     { name:'THE BELT', game:'asteroids', start:1, rounds:1, type:'ASTEROIDS · 1 ROUND',
       obj:'CLEAR EVERY ROCK BEFORE THE CLOCK RUNS OUT',
-      tip:'YOU CAN TURN 360° NOW &nbsp;•&nbsp; ROCKS SPLIT WHEN HIT &nbsp;•&nbsp; WATCH THE RADAR',
-      voice:'Mission three. The belt. You can now turn a full circle. Asteroids are closing in. Clear every rock before the clock runs out.' },
+      tip:'YOU CAN TURN 360° NOW &nbsp;•&nbsp; ROCKS SPLIT WHEN HIT &nbsp;•&nbsp; WATCH THE RADAR' },
     { name:'PINCER', game:'asteroids', start:3, rounds:1, type:'ASTEROIDS · 1 ROUND',
       obj:'CLEAR A PINCER ATTACK COMING FROM THREE SIDES',
-      tip:'TURN TO MEET EACH FRONT &nbsp;•&nbsp; DON\'T LET THEM BOX YOU IN',
-      voice:'Mission four. Pincer. Rocks will converge from three directions at once. Clear them all.' },
+      tip:'TURN TO MEET EACH FRONT &nbsp;•&nbsp; DON\'T LET THEM BOX YOU IN' },
     { name:'HOSTILE CONTACT', game:'asteroids', start:4, rounds:2, type:'ASTEROIDS · 2 ROUNDS',
       obj:'CLEAR TWO ROUNDS WITH HOSTILE SAUCERS IN THE FIELD',
-      tip:'SHIELDS ONLY RECHARGE BETWEEN ROUNDS &nbsp;•&nbsp; ONE HIT DESTROYS A SAUCER',
-      voice:'Mission five. Hostile contact. Clear two rounds with hostile saucers in the field. Shields only recharge between rounds.' },
+      tip:'SHIELDS ONLY RECHARGE BETWEEN ROUNDS &nbsp;•&nbsp; ONE HIT DESTROYS A SAUCER' },
     { name:'COMING SOON', soon:true, type:'NEW GAME' },
   ];
   const PLAYABLE = MISSIONS.filter(m => !m.soon).length;
@@ -1633,43 +1626,7 @@
     ov.keys.innerHTML = k.map(([a, b]) => '<div class="k"><i>' + a + '</i><b>' + b + '</b></div>').join('<div class="div"></div>');
   }
 
-  // --- voice: the browser's speech synthesis as a placeholder ship computer (swap for recorded lines later)
-  const canSpeak = 'speechSynthesis' in window;
-  let voice = null;
-  function pickVoice(){
-    const vs = speechSynthesis.getVoices();
-    for (const re of [/Samantha/i, /Google UK English Female/i, /Aria/i, /Jenny/i, /Zira/i, /Serena/i, /Karen/i, /Moira/i, /Google US English/i]){
-      const v = vs.find(x => re.test(x.name)); if (v) return v;
-    }
-    return vs.find(x => /^en/i.test(x.lang)) || null;
-  }
-  if (canSpeak){ voice = pickVoice(); speechSynthesis.onvoiceschanged = () => { voice = pickVoice(); }; }
-  function sfxComm(){ // two-tone comm chirp before the computer speaks
-    const ac = audio(); if (!ac) return;
-    const t = ac.currentTime;
-    [1320, 1760].forEach((f, i) => {
-      const o = ac.createOscillator(), g = ac.createGain(), t0 = t + i*0.09;
-      o.type = 'sine'; o.frequency.value = f;
-      g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.05, t0+0.01); g.gain.exponentialRampToValueAtTime(0.0001, t0+0.08);
-      o.connect(g); g.connect(ac.destination); o.start(t0); o.stop(t0+0.1);
-    });
-  }
-  let sayT = 0;
-  function say(text){
-    if (muted || !canSpeak || !text) return;
-    try {
-      speechSynthesis.cancel(); clearTimeout(sayT); sfxComm();
-      const u = new SpeechSynthesisUtterance(text);
-      if (voice) u.voice = voice; u.rate = 0.98; u.pitch = 0.85; u.volume = 0.9;
-      sayT = setTimeout(() => speechSynthesis.speak(u), 220);
-    } catch(e){}
-  }
-  function hushVoice(){ if (canSpeak) try { clearTimeout(sayT); speechSynthesis.cancel(); } catch(e){} }
-  function callout(key, text){ if (calledOut.has(key)) return; calledOut.add(key); say(text); }
-  const SAY_NUM = ['one','two','three','four','five','six'];
-
   // --- screens
-  const briefed = new Set();
   let selM = 0;
   function loadMission(i){
     curM = i; const M = MISSIONS[i];
@@ -1699,7 +1656,7 @@
     $('map-sub').innerHTML = '<b>' + totalStars() + '</b> / ' + PLAYABLE * 3 + ' STARS &nbsp;•&nbsp; <b>' + done + '</b> OF ' + PLAYABLE + ' MISSIONS COMPLETE';
   }
   function showMap(){
-    hushVoice(); ovState = 'map';
+    ovState = 'map';
     if (curM !== selM || mission !== 'ready') loadMission(selM); // the selected mission's scene sits behind the map
     renderMap();
     showOverlay({ map:true, scoreLabel:'PILOT RANK', scoreText:rankFor(totalStars()), title:'', button:btnLabel(), keys:false });
@@ -1712,9 +1669,6 @@
     paintKeys(M);
     showOverlay({ scoreLabel:'MISSION ' + pad2(i + 1) + ' OF ' + pad2(PLAYABLE), title:M.name, line1:M.obj, line2:M.tip,
       button:'ENGAGE', link:'MISSION MAP' });
-    // full briefing the first time; a short call on replays
-    say(briefed.has(i) ? 'Mission ' + SAY_NUM[i] + '. ' + M.name.toLowerCase() + '.' : M.voice);
-    briefed.add(i);
   }
   function missionComplete(r){
     mission = 'lost'; paused = true; firing = false; ovState = 'done';
@@ -1731,7 +1685,6 @@
     if (!promoted) l2 += (l2 ? ' &nbsp;•&nbsp; ' : '') + (next >= 0 ? 'NEXT: ' + MISSIONS[next].name : 'ALL MISSIONS COMPLETE &nbsp;•&nbsp; NEW GAME COMING SOON');
     showOverlay({ scoreLabel:missionLabel(i), stars:r.stars, title:'MISSION COMPLETE', line1:r.line1, line2:l2, white2:promoted,
       button: next >= 0 ? 'NEXT MISSION' : 'MISSION MAP', link: next >= 0 ? 'MISSION MAP' : 'REPLAY MISSION', keys:false, debrief:true });
-    say('Mission complete.' + (promoted ? ' Promoted to ' + rank.toLowerCase().replace('lt ', 'lieutenant ').replace(' jg', ' junior grade') + '.' : ''));
   }
   function finishAsteroids(){
     missionComplete({ stars:starsFor('asteroids'),
@@ -1741,7 +1694,7 @@
     if (ovState === 'map') showBrief(selM);
     else if (ovState === 'brief' || ovState === 'pause') engage();
     else if (ovState === 'done'){ if (selM !== curM) showBrief(selM); else showMap(); }
-    else if (ovState === 'failed'){ loadMission(curM); engage(); say('Mission ' + SAY_NUM[curM] + '. Engage.'); }
+    else if (ovState === 'failed'){ loadMission(curM); engage(); }
   }
   function linkAction(){
     if (ovState === 'done' && selM === curM && !(curM + 1 < PLAYABLE)) showBrief(curM); // REPLAY MISSION after the last one
@@ -1754,7 +1707,7 @@
   $('map-reset').addEventListener('pointerdown', e => {
     e.stopPropagation();
     if (!resetArm){ resetArm = true; e.target.textContent = 'CLICK AGAIN TO RESET ALL PROGRESS'; return; }
-    prog = { unlocked:1, stars:[] }; saveProg(); selM = 0; briefed.clear(); showMap();
+    prog = { unlocked:1, stars:[] }; saveProg(); selM = 0; showMap();
   });
   function overlayKey(e){
     if (e.key === 'm' || e.key === 'M' || e.key === 'f' || e.key === 'F' || e.key === 'l' || e.key === 'L') return false;
@@ -1973,7 +1926,6 @@
           score += bonus; wavesCleared++; waveBreak = 3; banner = 3; lastBonus = bonus;
           shield = Math.min(SHIELD_MAX, shield + 60); repairDamage(false);
           if (wavesCleared >= (MISSIONS[curM].rounds || 1)){ waveBreak = Infinity; missionDoneT = 1.6; } // last round: debrief shortly
-          else say('Round cleared.');
         } else if (waveTime <= 0) endMission('OUT OF TIME');
       }
     }

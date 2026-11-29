@@ -31,20 +31,17 @@ browser (`localStorage`, key `stta.campaign`). **RESET PROGRESS** (bottom right 
 | 5 | Hostile Contact | Asteroids · rounds 4–5 | Clear two rounds with saucers in the field |
 | 6 | Coming soon | Next game | — |
 
-- **Flow:** map → briefing (objective, tip, controls; a ship-computer voice reads it) → mission → debrief
+- **Flow:** map → briefing (objective, tip, controls) → mission → debrief
   (1–3 stars, stats, promotions) → next mission. Failing offers TRY AGAIN or the map; Esc on the pause screen
   can abort to the map.
 - **Stars:** finishing = 1. Two or three for few hits taken (and, in time trials, few missed gates): 3 stars = at most
   one hit and no missed gates.
 - **Rank** comes from total stars: Cadet → Ensign (3) → Lieutenant JG (6) → Lieutenant (9) → Lt Commander (12) →
   Commander (15).
-- **Voice:** the browser's built-in speech (a placeholder until recorded lines exist). Full briefing the first time,
-  a short call on replays, plus a few callouts in play (shields critical, hostile detected, round cleared).
-  M mutes it with the other sounds; clicking ENGAGE cuts it off.
 - **Keys on the map:** ←/→ select, Enter launch. Briefing: any key or click engages, Esc back to the map.
   Debrief: Enter = main button, Esc = map.
 - Missions are defined in the `MISSIONS` list near the end of `src/v3/script.js` (game, course/level or start round,
-  rounds, briefing text, voice line), so adding one is mostly a new entry.
+  rounds, briefing text), so adding one is mostly a new entry.
 
 ### Time Trial rules (missions 1–2)
 

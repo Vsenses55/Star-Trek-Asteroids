@@ -309,7 +309,7 @@
   @keyframes cardPulse{ 50%{ box-shadow:0 0 0 1px var(--cyan), 0 0 40px rgba(11,213,237,.6), inset 0 0 30px rgba(11,213,237,.25); } }
   .star{ width:26px; height:26px; display:block; }
   .star path{ fill:none; stroke:#2b6c78; stroke-width:1.6; }
-  .star.on path{ fill:var(--cyan); stroke:var(--ice); filter:drop-shadow(0 0 4px var(--cyan)); }
+  .star.on path{ fill:var(--cyan); stroke:none; filter:drop-shadow(0 0 4px var(--cyan)); } /* filled stars: no outline */
   #map-hint{ position:absolute; left:50%; top:900px; transform:translateX(-50%); font-family:var(--f-num); font-weight:500; font-size:13px;
     letter-spacing:.14em; color:var(--ice); opacity:.6; white-space:nowrap; }
   #map-reset{ position:absolute; right:84px; top:990px; font-family:var(--f-num); font-weight:500; font-size:11px; letter-spacing:.16em;
