@@ -697,7 +697,7 @@
     depthWrite:false, fog:true, blending:THREE.AdditiveBlending }));
   nearDust.frustumCulled = false; nearDust.visible = false; scene.add(nearDust);
   function updateNearDust(c){
-    nearDust.visible = gameMode === 'trial';
+    nearDust.visible = gameMode === 'trial' || gameMode === 'wormhole';
     if (!nearDust.visible) return;
     for (let i=0;i<NEAR_DUST;i++){
       nearPos[i*3]   = wrapNear(nearPos[i*3],   c.x, NBOX.x);
@@ -783,7 +783,7 @@
     k.mesh.rotation.set(Math.random()*6, Math.random()*6, Math.random()*6);
     k.vel.copy(vel);
     k.rot.set((Math.random()-0.5)*1.2, (Math.random()-0.5)*1.2, (Math.random()-0.5)*1.2);
-    k.stun = 0;
+    k.stun = 0; k.wh = null;
     k.aimOff = (Math.random()-0.5) * 0.6; // each rock comes at you from a slightly different line
     k.aimY = (Math.random()-0.5) * 16;
     k.lane = Math.random() * Math.PI * 2; // the side (world bearing from the ship) this rock attacks from
@@ -930,6 +930,17 @@
 
   function spawnSaucer(){
     const s = saucers.find(x => !x.active); if (!s) return;
+    if (gameMode === 'wormhole'){
+      // wormhole: shows up down the tube ahead, then rides 55–95 in front of you, weaving round the tube and firing back
+      s.small = wh.u > 3000 && Math.random() < 0.4;
+      s.r = s.small ? 2.4 : 4.4; s.mesh.scale.setScalar(s.r);
+      s.a0 = Math.random()*Math.PI*2; s.phase = Math.random()*6;
+      whPoint(wh.u + 300, Math.cos(s.a0)*10, Math.sin(s.a0)*10, s.mesh.position);
+      s.vel.set(0, 0, 0); s.life = 22; s.fireT = 2.5 + Math.random(); s.turnT = 0;
+      s.active = true; s.mesh.visible = true; saucerAlert = 2.5;
+      startWarble(s);
+      return;
+    }
     if (gameMode === 'trial'){
       // time trial: comes in from ahead and off to one side, then rides along in front of you, weaving and firing back.
       // Later in the course some are the small, sharp-shooting kind.
@@ -991,7 +1002,7 @@
       saucerTimer -= dt;
       if (saucerTimer <= 0){
         spawnSaucer();
-        saucerTimer = gameMode === 'trial' ? 10 + Math.random()*5 // time trial level 2: a steady stream, at most two at once
+        saucerTimer = gameMode === 'wormhole' ? 15 + Math.random()*7 : gameMode === 'trial' ? 10 + Math.random()*5 // time trial level 2: a steady stream, at most two at once
           : wave === 1 ? 999 : Math.max(9, 30 - wave*4) + Math.random()*10; // round 1: just the one
       }
     }
@@ -1001,7 +1012,15 @@
       const p = s.mesh.position;
       s.life -= dt;
       if (s.life <= 0){ removeSaucer(s); continue; }
-      if (gameMode === 'trial'){
+      if (gameMode === 'wormhole'){
+        s.phase += dt;
+        const su = wh.u + 75 + 20*Math.sin(s.phase*0.7) + (s.life < 3 ? 600 : 0);
+        const a = s.a0 + 0.9*Math.sin(s.phase*0.6), rr = 10 + 5*Math.sin(s.phase*1.3);
+        whPoint(su, Math.cos(a)*rr, Math.sin(a)*rr, _d);
+        _a.subVectors(_d, p).multiplyScalar(1.8); if (_a.length() > 220) _a.setLength(220);
+        s.vel.lerp(_a, Math.min(1, 5*dt));
+      }
+      else if (gameMode === 'trial'){
         // pursuit: hold a weaving station 50–90 ahead of you and off to one side; peel away ahead when its time is up
         s.phase += dt;
         _d.copy(ship.pos).addScaledVector(fwd, 70 + 20*Math.sin(s.phase*0.7)).addScaledVector(right, s.side*(26 + 14*Math.sin(s.phase*1.1)));
@@ -1018,8 +1037,8 @@
         s.vel.y = (Math.random()-0.5) * 8;
       }
       p.addScaledVector(s.vel, dt);
-      if (Math.abs(p.y) > ALT_BAND){ p.y = Math.sign(p.y)*ALT_BAND; s.vel.y *= -1; }
-      if (gameMode !== 'trial'){ p.x = wrapNear(p.x, ship.pos.x, SECTOR); p.z = wrapNear(p.z, ship.pos.z, SECTOR); }
+      if (gameMode !== 'wormhole' && Math.abs(p.y) > ALT_BAND){ p.y = Math.sign(p.y)*ALT_BAND; s.vel.y *= -1; }
+      if (gameMode === 'asteroids'){ p.x = wrapNear(p.x, ship.pos.x, SECTOR); p.z = wrapNear(p.z, ship.pos.z, SECTOR); }
       s.mesh.rotation.y += dt * 1.6;
       s.mesh.rotation.z = Math.sin(camT*2 + s.r) * 0.08;
 
@@ -1073,7 +1092,7 @@
                    Shift:'thrust', e:'thrust', E:'thrust', q:'brake', Q:'brake', c:'rear', C:'rear' };
   const codeMap = { KeyA:'strafeL', KeyD:'strafeR', KeyW:'up', KeyS:'down', KeyE:'thrust', KeyQ:'brake', KeyC:'rear',
                     ShiftLeft:'thrust', ShiftRight:'thrust', ArrowLeft:'turnL', ArrowRight:'turnR', ArrowUp:'up', ArrowDown:'down' };
-  let mouseDX = 0, hadLock = false;
+  let mouseDX = 0, mouseDY = 0, hadLock = false;
   window.addEventListener('keydown', e => {
     const k = keyMap[e.key] || codeMap[e.code];
     if (paused && overlayKey(e)) return; // map / briefing / debrief keys (see CAMPAIGN)
@@ -1090,7 +1109,7 @@
     if (e.code === 'Space') firing = false;
   });
   stage.addEventListener('mousemove', e => {
-    if (document.pointerLockElement === stage) mouseDX += e.movementX || 0;
+    if (document.pointerLockElement === stage){ mouseDX += e.movementX || 0; mouseDY += e.movementY || 0; }
   });
   document.addEventListener('pointerlockchange', () => {
     if (document.pointerLockElement === stage) hadLock = true;
@@ -1201,6 +1220,12 @@
         line1:TRIAL_LEVELS[trialLevel].name + ' &nbsp;•&nbsp; GATE ' + n + ' OF ' + GATE_N + ' &nbsp;•&nbsp; ' + fmtTime(Math.max(0, trial.left)) + ' LEFT',
         line2: trial.goBack ? 'FLY BACK THROUGH GATE ' + n : trial.mustPass ? 'GATE ' + n + ' IS A MUST-PASS' : 'CLEAN GATES ADD TIME',
         button:'RESUME', link:'ABORT · MISSION MAP' });
+      if (document.pointerLockElement === stage) try { document.exitPointerLock(); } catch(e){}
+      return;
+    }
+    if (gameMode === 'wormhole'){
+      showOverlay({ score, title:'PAUSED', line1:missionTag() + ' &nbsp;•&nbsp; ' + fmtTime(waveTime) + ' LEFT',
+        line2:'WORMHOLE EXIT ' + whLeft() + ' AHEAD', button:'RESUME', link:'ABORT · MISSION MAP' });
       if (document.pointerLockElement === stage) try { document.exitPointerLock(); } catch(e){}
       return;
     }
@@ -1471,6 +1496,7 @@
     shieldBlock.classList.remove('hit'); void shieldBlock.offsetWidth; shieldBlock.classList.add('hit');
     setTimeout(() => { el.hit.classList.remove('on'); el.shipHit.classList.remove('on'); }, 160);
     sfxImpact();
+    if (gameMode === 'wormhole') wh.spd = Math.max(WH_MIN, wh.spd * 0.6); // a hit knocks your speed down
     // bump: the impact shoves you away from whatever hit you
     _d.subVectors(ship.pos, fromPos).setY(0);
     if (_d.lengthSq() > 0.001) ship.vel.addScaledVector(_d.normalize(), 14);
@@ -1487,7 +1513,8 @@
     // only mention rounds cleared when there were some, so a failure never reads like an achievement
     ovState = 'failed';
     let l2;
-    if (gameMode === 'trial') l2 = 'GATE ' + Math.min(trial.next + 1, GATE_N) + ' OF ' + GATE_N + ' &nbsp;•&nbsp; ' + trial.clean + ' CLEAN';
+    if (gameMode === 'wormhole') l2 = 'THE EXIT WAS ' + whLeft() + ' AWAY';
+    else if (gameMode === 'trial') l2 = 'GATE ' + Math.min(trial.next + 1, GATE_N) + ' OF ' + GATE_N + ' &nbsp;•&nbsp; ' + trial.clean + ' CLEAN';
     else { const hl = hitsLeft(); l2 = hl + (hl === 1 ? ' HIT' : ' HITS') + ' LEFT TO CLEAR' + (wavesCleared > 0 ? ' &nbsp;•&nbsp; ' + wavesCleared + (wavesCleared === 1 ? ' ROUND' : ' ROUNDS') + ' CLEARED' : ''); }
     showOverlay({ scoreLabel:missionLabel(curM), title:'MISSION FAILED', red:true, line1:reason, line2:l2, button:'TRY AGAIN', link:'MISSION MAP', keys:false, debrief:true });
   }
@@ -1503,7 +1530,11 @@
     for (const b of bolts){ b.life = 0; b.sp.visible = false; }
     saucerAlert = 0; advText = ''; advPri = 99; advHold = 0;
     setTrialVisible(gameMode === 'trial');
+    whGroup.visible = gameMode === 'wormhole';
+    for (const pl of planets) pl.visible = gameMode !== 'wormhole'; // inside the tube: just the tube and the stars
+    scene.fog.density = gameMode === 'wormhole' ? WH_FOG : 0.0042;
     if (gameMode === 'trial'){ saucerTimer = Infinity; startTrial(); }
+    else if (gameMode === 'wormhole'){ saucerTimer = 24; startWormhole(); }
     else { wave = MISSIONS[curM].start || 1; saucerTimer = 35; startWave(wave); }
     hitsTaken = 0; missionDoneT = 0;
   }
@@ -2078,6 +2109,275 @@
   }
 
   // ---------------------------------------------------------------
+  // WORMHOLE (mission 6) — after Bobby Roe's fly-through wireframe wormhole: a long glowing tube you ride down.
+  //   • the ship travels down the tube on its own (cruise); E boosts, Q brakes. WASD / arrows / mouse move you
+  //     around the tube's cross-section to dodge. The walls scrape your shields.
+  //   • fixed clock (01:14:03), nothing adds time: cruise alone doesn't reach the exit, so you have to boost,
+  //     and every hit knocks your speed down.
+  //   • rocks sit, drift, orbit the tube or come straight at you; debris rings (centre open) and plugs (a big
+  //     rock in the middle) block parts of it; saucers ride ahead of you and fire back.
+  //   • the frame along the tube uses world up (the path never climbs steeply), so the view never rolls on its own.
+  // ---------------------------------------------------------------
+  const WH_R = 22, WH_EDGE = WH_R - 2.4, WH_CRUISE = 55, WH_MAX = 100, WH_MIN = 28;
+  const WH_ACC = 45, WH_BRAKE = 50, WH_EASE = 22, WH_EXIT = 4700, WH_STEP = 2, WH_LOOK = 26, WH_FOG = 0.0062;
+  const whGroup = new THREE.Group(); whGroup.visible = false; scene.add(whGroup);
+  const _wP = new THREE.Vector3(), _wR = new THREE.Vector3(), _wU = new THREE.Vector3(), _wT = new THREE.Vector3();
+  const _wUp = new THREE.Vector3(0,1,0), _wLook = new THREE.Vector3(), _wM = new THREE.Matrix4();
+  const whCurve = (() => {
+    const pts = [];
+    for (let i=0;i<46;i++){
+      const k = Math.min(1, i/3); // straight for the first stretch, then long sweeping bends and gentle climbs
+      pts.push(new THREE.Vector3(k*(150*Math.sin(i*0.38) + 60*Math.sin(i*0.91 + 1)), k*(24*Math.sin(i*0.27 + 0.5) + 9*Math.sin(i*0.8)), -i*125));
+    }
+    const c = new THREE.CatmullRomCurve3(pts, false, 'centripetal'); c.arcLengthDivisions = 6000; return c;
+  })();
+  // sample the path every WH_STEP units once (position + frame), then interpolate: cheap enough for every rock every frame
+  const WH_N = Math.floor(Math.min(whCurve.getLength(), WH_EXIT + 260) / WH_STEP);
+  const whS = { p:new Float32Array((WH_N+1)*3), t:new Float32Array((WH_N+1)*3), r:new Float32Array((WH_N+1)*3), u:new Float32Array((WH_N+1)*3) };
+  (() => {
+    const L = whCurve.getLength(), p = new THREE.Vector3(), t = new THREE.Vector3(), r = new THREE.Vector3(), u = new THREE.Vector3();
+    for (let i=0;i<=WH_N;i++){
+      const f = i*WH_STEP / L;
+      whCurve.getPointAt(f, p); whCurve.getTangentAt(f, t).normalize();
+      r.crossVectors(t, _wUp).normalize(); u.crossVectors(r, t).normalize();
+      [[whS.p,p],[whS.t,t],[whS.r,r],[whS.u,u]].forEach(([a, v]) => { a[i*3] = v.x; a[i*3+1] = v.y; a[i*3+2] = v.z; });
+    }
+  })();
+  function whLerp(arr, a, s, out){ return out.set(arr[a] + (arr[a+3]-arr[a])*s, arr[a+1] + (arr[a+4]-arr[a+1])*s, arr[a+2] + (arr[a+5]-arr[a+2])*s); }
+  function whFrame(u, pos, tan, rt, up){
+    const f = clamp(u / WH_STEP, 0, WH_N - 0.0001), i = Math.floor(f), s = f - i, a = i*3;
+    whLerp(whS.p, a, s, pos);
+    if (tan) whLerp(whS.t, a, s, tan).normalize();
+    if (rt) whLerp(whS.r, a, s, rt).normalize();
+    if (up) whLerp(whS.u, a, s, up).normalize();
+  }
+  // a point in the tube: distance along it + offset across it (ox right, oy up)
+  function whPoint(u, ox, oy, out){ whFrame(u, out, null, _wR, _wU); return out.addScaledVector(_wR, ox).addScaledVector(_wU, oy); }
+
+  // the tube: rings every 8 (every 5th brighter) + 16 lines along it. Cyan, warming to ice over the last 900.
+  (() => {
+    const pos = [], col = [], c = new THREE.Color(), p = new THREE.Vector3(), q = new THREE.Vector3(), rt = new THREE.Vector3(), up = new THREE.Vector3();
+    const SEG = 32, LONG = 16, END = WH_EXIT + 150;
+    const colAt = (u, b) => c.copy(TEAL).lerp(ICE, clamp((u - (WH_EXIT - 900)) / 900, 0, 1)).multiplyScalar(b);
+    const at = (u, a, out) => { whFrame(u, out, null, rt, up); return out.addScaledVector(rt, Math.cos(a)*WH_R).addScaledVector(up, Math.sin(a)*WH_R); };
+    const seg = (b) => { pos.push(p.x,p.y,p.z, q.x,q.y,q.z); col.push(c.r,c.g,c.b, c.r,c.g,c.b); };
+    for (let u = 0, n = 0; u <= END; u += 8, n++){
+      colAt(u, n % 5 === 0 ? 0.95 : 0.4);
+      for (let j=0;j<SEG;j++){ at(u, j/SEG*Math.PI*2, p); at(u, (j+1)/SEG*Math.PI*2, q); seg(); }
+    }
+    for (let j=0;j<LONG;j++){
+      const a = (j + 0.5)/LONG*Math.PI*2;
+      for (let u = 0; u < END; u += 4){ colAt(u, 0.5); at(u, a, p); at(u + 4, a, q); seg(); }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    const tube = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ vertexColors:true }));
+    tube.frustumCulled = false; whGroup.add(tube);
+  })();
+  // light pulses that race down the tube ahead of you, and the exit portal (a beacon: no fog, so it shows from far off)
+  const ringGeo = (() => { const p = []; circlePts(p, 1, 0, 64); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); return g; })();
+  const addMat = (color, opacity, fog) => new THREE.LineBasicMaterial({ color, transparent:true, opacity, blending:THREE.AdditiveBlending, depthWrite:false, fog });
+  const whPulses = [0,1,2,3].map(() => { const l = new THREE.LineSegments(ringGeo, addMat(ICE, 0, true)); l.frustumCulled = false; whGroup.add(l); return l; });
+  const whPortal = new THREE.Group(), whPortalSpin = new THREE.Group();
+  [[1, 1], [0.78, 0.8], [0.56, 0.6]].forEach(([r, o]) => { const l = new THREE.LineSegments(ringGeo, addMat(ICE, o, false)); l.scale.setScalar(WH_R*r); whPortalSpin.add(l); });
+  (() => {
+    const p = [];
+    for (let i=0;i<24;i++){ const a = i/24*Math.PI*2, r0 = WH_R*(i % 6 === 0 ? 1.05 : 1.1), r1 = WH_R*1.22; p.push(Math.cos(a)*r0, 0, Math.sin(a)*r0, Math.cos(a)*r1, 0, Math.sin(a)*r1); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+    whPortalSpin.add(new THREE.LineSegments(g, addMat(ICE, 0.7, false)));
+  })();
+  const whGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map:glowTexture('rgba(255,255,255,1)', 'rgba(209,250,255,0.45)'), transparent:true,
+    blending:THREE.AdditiveBlending, depthWrite:false, fog:false, opacity:0.9 }));
+  whGlow.scale.setScalar(70);
+  whPortal.add(whPortalSpin); whPortal.add(whGlow); whGroup.add(whPortal);
+  whFrame(WH_EXIT, whPortal.position, _wT, _wR, _wU);
+  whPortal.quaternion.setFromRotationMatrix(_wM.makeBasis(_wR, _wT, _wU)); // portal rings lie across the tube
+
+  const wh = { u:0, spd:WH_CRUISE, ox:0, oy:0, vx:0, vy:0, wall:0, scrapeNote:0, done:false, up:new THREE.Vector3(0,1,0) };
+  function placeWormholeRocks(){
+    const rng = mulberry32(6006); // same layout every run
+    const add = (size, u, a, rr, du, da) => {
+      rr = Math.min(rr, WH_R - SIZES[size].r - 0.6);
+      const k = spawnRock(size, whPoint(u, Math.cos(a)*rr, Math.sin(a)*rr, _t1), ZERO); if (!k) return;
+      k.wh = { u, a, rr, du, da }; k.rot.multiplyScalar(0.6);
+    };
+    // set pieces: debris rings (rocks round the wall, only the centre open) and plugs (a big rock in the middle, edges open)
+    const SETS = [900, 1650, 2400, 3150, 3900];
+    SETS.forEach((u, i) => {
+      if (i % 2 === 0){ const n = 7 + i, a0 = rng()*6.3; for (let j=0;j<n;j++) add(2, u, a0 + j/n*Math.PI*2, WH_R, 0, i >= 2 ? 0.35 : 0); }
+      else { add(3, u, 0, 0, 0, 0); for (let j=0;j<4;j++) add(1, u + 12, j*Math.PI/2 + rng(), 13, 0, 0.6); }
+    });
+    // the field: denser further in. A third of the rocks sit near the middle, right on your line.
+    let u = 260;
+    while (u < WH_EXIT - 80){
+      const f = u / WH_EXIT;
+      u += 58 - 30*f + rng()*30;
+      if (SETS.some(s => Math.abs(s - u) < 60)) continue;
+      const roll = rng(), size = rng() < 0.18 + 0.1*f ? 3 : rng() < 0.55 ? 2 : 1;
+      const a = rng()*Math.PI*2, rr = rng() < 0.35 ? rng()*5 : rng()*(WH_R - 3);
+      if (roll < 0.22 && u > 700) add(size, u + 260, a, rr, -(14 + rng()*16), 0);                     // oncoming
+      else if (roll < 0.45) add(size, u, a, Math.max(8, rr), 0, (rng() < 0.5 ? -1 : 1) * (0.4 + rng()*0.6)); // orbiting the tube
+      else add(size, u, a, rr, 0, (rng()-0.5)*0.3);                                                      // drifting
+    }
+  }
+  function startWormhole(){
+    Object.assign(wh, { u:0, spd:WH_CRUISE, ox:0, oy:0, vx:0, vy:0, wall:0, scrapeNote:0, done:false }); whAdvKey = ''; whAdvT = 0;
+    waveTime = WAVE_TIME; waveBreak = 0;
+    whFrame(0, ship.pos, fwd, right, wh.up);
+    placeWormholeRocks();
+  }
+  // rocks live in tube coordinates; their world velocity is worked out so the collision-course check still works
+  function whMoveRock(k, dt){
+    const w = k.wh; if (!w) return;
+    if (dt > 0){ w.u += w.du*dt; w.a += w.da*dt; }
+    _t2.copy(k.mesh.position);
+    whPoint(w.u, Math.cos(w.a)*w.rr, Math.sin(w.a)*w.rr, k.mesh.position);
+    if (dt > 0) k.vel.subVectors(k.mesh.position, _t2).divideScalar(dt);
+  }
+
+  // flight + camera in the tube (replaces turning / inertia / dodge in the loop). Returns the compass "turn feel".
+  function whFly(dt, flying){
+    if (mission === 'flying' && !wh.done){
+      if (keys.thrust) wh.spd += WH_ACC*dt;
+      else if (keys.brake) wh.spd -= WH_BRAKE*dt;
+      else wh.spd += clamp(WH_CRUISE - wh.spd, -WH_EASE*dt, WH_EASE*dt); // ease back to cruise
+      wh.spd = clamp(wh.spd, WH_MIN, WH_MAX);
+    }
+    thrustAmt += ((keys.thrust ? 1 : 0) - thrustAmt) * Math.min(1, 5*dt);
+    brakeAmt  += ((keys.brake  ? 1 : 0) - brakeAmt)  * Math.min(1, 4*dt);
+    // steering across the tube: same quick, heavily damped slides as the dodge everywhere else
+    const sx = (keys.strafeR || keys.turnR ? 1 : 0) - (keys.strafeL || keys.turnL ? 1 : 0), sy = (keys.up ? 1 : 0) - (keys.down ? 1 : 0);
+    wh.vx += sx*STRAFE_ACC*dt + (flying ? mouseDX*0.09 : 0);
+    wh.vy += sy*STRAFE_ACC*dt - (flying ? mouseDY*0.09 : 0);
+    mouseDX = mouseDY = 0;
+    wh.vx = clamp(wh.vx - wh.vx*STRAFE_DRAG*dt, -STRAFE_MAX, STRAFE_MAX);
+    wh.vy = clamp(wh.vy - wh.vy*STRAFE_DRAG*dt, -STRAFE_MAX, STRAFE_MAX);
+    wh.ox += wh.vx*dt; wh.oy += wh.vy*dt;
+    // the wall: bounce off it; a hard hit scrapes the shields
+    const rad = Math.hypot(wh.ox, wh.oy);
+    if (rad > WH_EDGE){
+      const nx = wh.ox/rad, ny = wh.oy/rad, vn = wh.vx*nx + wh.vy*ny;
+      wh.ox = nx*WH_EDGE; wh.oy = ny*WH_EDGE;
+      if (vn > 0){
+        if (flying && vn > 9 && invuln <= 0 && !wh.done){
+          whPoint(wh.u, nx*WH_R, ny*WH_R, _wLook);
+          spawnFracture(_wLook, 1.2, 8, true);
+          wh.scrapeNote = 1.4;
+          damageShip(22, _wLook);
+          if (mission !== 'flying') return 0;
+        }
+        wh.vx -= 1.7*vn*nx; wh.vy -= 1.7*vn*ny;
+      }
+    }
+    wh.wall = Math.min(rad, WH_EDGE) / WH_EDGE;
+    if (wh.scrapeNote > 0) wh.scrapeNote -= dt;
+
+    wh.u += wh.spd*dt;
+    whFrame(wh.u, _wP, fwd, right, wh.up);
+    ship.pos.copy(_wP).addScaledVector(right, wh.ox).addScaledVector(wh.up, wh.oy);
+    shipVel.copy(fwd).multiplyScalar(wh.spd).addScaledVector(right, wh.vx).addScaledVector(wh.up, wh.vy);
+    ship.vel.copy(shipVel); ship.strafeV = wh.vx; ship.vy = wh.vy;
+    if (flying && !wh.done && wh.u >= WH_EXIT) whExit();
+
+    // camera: sits in the ship, looks a little way down the tube (like the original demo), banks into the slide
+    let shakeX = 0, shakeY = 0;
+    if (dt > 0){ const rumble = 0.2*thrustAmt + 0.06*wh.spd/WH_MAX; shakeX = (Math.random()-0.5)*rumble; shakeY = (Math.random()-0.5)*rumble; }
+    if (flashTimer > 0){ flashTimer -= dt; shakeX += (Math.random()-0.5)*1.4; shakeY += (Math.random()-0.5)*1.4; }
+    camera.position.copy(ship.pos).addScaledVector(right, shakeX).addScaledVector(wh.up, shakeY);
+    whPoint(wh.u + (keys.rear ? -WH_LOOK : WH_LOOK), wh.ox*0.85, wh.oy*0.85, _wLook);
+    _wLook.addScaledVector(right, Math.sin(camT*0.3)*6*idleAmt).addScaledVector(wh.up, Math.sin(camT*0.21)*3*idleAmt); // look-around behind overlays
+    camera.up.copy(wh.up); camera.lookAt(_wLook);
+    camera.rotateZ(-wh.vx*0.006 + Math.sin(camT*0.18)*0.012);
+    const fov = 60 + thrustAmt*12 - brakeAmt*4;
+    if (Math.abs(camera.fov - fov) > 0.01){ camera.fov = fov; camera.updateProjectionMatrix(); }
+    camera.updateMatrixWorld();
+    return 0;
+  }
+  function whVisuals(t){
+    whPulses.forEach((pl, i) => {
+      const d = (t*150 + i*100) % 400, u = wh.u + 20 + d; // race ahead of you toward the exit
+      pl.visible = u < WH_EXIT;
+      whFrame(u, pl.position, _wT, _wR, _wU);
+      pl.quaternion.setFromRotationMatrix(_wM.makeBasis(_wR, _wT, _wU)); pl.scale.setScalar(WH_R*0.985);
+      pl.material.opacity = 0.65 * Math.sin(Math.PI * d/400);
+    });
+    whPortalSpin.rotation.y = t*0.4;
+    const near = clamp(1 - (WH_EXIT - wh.u) / 1500, 0, 1);
+    whGlow.scale.setScalar(50 + 50*near + 6*Math.sin(t*3));
+  }
+  function whExit(){
+    wh.done = true; invuln = 99;
+    score += Math.floor(waveTime * 100); // leftover time becomes points
+    sfxGate(true);
+    missionDoneT = 1.4;
+  }
+  function finishWormhole(){
+    missionComplete({ stars:starsFor('asteroids'),
+      line1:'EXIT REACHED WITH ' + fmtTime(waveTime) + ' TO SPARE &nbsp;•&nbsp; SCORE ' + score.toLocaleString() + ' &nbsp;•&nbsp; ' + hitsWord() });
+  }
+  const whLeft = () => Math.max(0, Math.round(WH_EXIT - wh.u)).toLocaleString() + 'M';
+  // advice: what to do right now. Pace = the speed you need from here to make the exit (VELOCITY reads speed × 1.2).
+  let whAdvT = 0, whAdvKey = '';
+  function updateWormholeAdvice(dt){
+    const need = (WH_EXIT - wh.u) / Math.max(0.5, waveTime);
+    let key, text, tone = '';
+    if (wh.done){ key = 'done'; text = 'WORMHOLE CLEARED · ' + fmtTime(waveTime) + ' TO SPARE'; tone = 'good'; }
+    else if (threats.ahead < 35){ key = 'dodge'; text = 'DODGE WITH WASD · OR FIRE'; }
+    else if (wh.scrapeNote > 0){ key = 'scrape'; text = 'STAY OFF THE WALLS · EVERY SCRAPE COSTS SHIELD'; tone = 'warn'; }
+    else if (wh.wall > 0.82){ key = 'wall'; text = 'TOO CLOSE TO THE WALL · STEER TO THE CENTRE'; tone = 'amber'; }
+    else if (shield <= 0){ key = 'last'; text = 'ONE MORE HIT ENDS THE MISSION'; tone = 'warn'; }
+    else if (saucerAlert > 0){ key = 'saucer'; text = 'HOSTILE AHEAD · DODGE ITS FIRE · ONE HIT DESTROYS IT'; }
+    else if (need > WH_MAX){ key = 'late'; text = 'FULL BOOST · YOU\'RE FALLING BEHIND'; tone = 'warn'; }
+    else if (need > wh.spd + 2){ key = 'pace'; text = 'BEHIND PACE · BOOST (E) · NEED VELOCITY ' + Math.ceil(need*1.2); tone = 'amber'; }
+    else if (WH_EXIT - wh.u < 450){ key = 'exit'; text = 'EXIT AHEAD · HOLD YOUR LINE'; tone = 'good'; }
+    else { key = 'ok'; text = 'ON PACE · EXIT IN ' + whLeft(); }
+    whAdvT -= dt;
+    if (key === whAdvKey && whAdvT > 0) return; // same kind of hint: refresh its numbers a few times a second
+    whAdvKey = key; whAdvT = 0.3;
+    if (text === advText) return;
+    advText = text; adviceEl.textContent = text; adviceEl.className = 'abs trim on ' + tone;
+  }
+  // radar in the tube: a scope looking down it. The ring is the wall; rocks ahead show where they sit across the tube,
+  // far ones small and faint, near ones big and bright, red if they're on your line. You're the cyan chevron.
+  const WH_SCOPE = 240;
+  function drawRadarTube(c){
+    const S = RR*0.86 / WH_R, X = ox => RC + ox*S, Y = oy => RC - oy*S;
+    c.lineWidth = 4; c.strokeStyle = wh.wall > 0.82 ? 'rgba(255,192,74,0.9)' : 'rgba(11,213,237,0.6)';
+    c.shadowColor = c.strokeStyle; c.shadowBlur = 10;
+    c.beginPath(); c.arc(RC, RC, WH_R*S, 0, Math.PI*2); c.stroke(); c.shadowBlur = 0;
+    c.lineWidth = 2; c.strokeStyle = 'rgba(11,213,237,0.18)';
+    for (const f of [1/3, 2/3]){ c.beginPath(); c.arc(RC, RC, WH_R*S*f, 0, Math.PI*2); c.stroke(); }
+    const list = [];
+    for (const k of rocks){
+      if (!k.active || !k.wh) continue;
+      const du = k.wh.u - wh.u; if (du < -4 || du > WH_SCOPE) continue;
+      list.push([du, k]);
+    }
+    list.sort((a, b) => b[0] - a[0]); // far first, near on top
+    for (const [du, k] of list){
+      const ox = Math.cos(k.wh.a)*k.wh.rr, oy = Math.sin(k.wh.a)*k.wh.rr, near = 1 - Math.max(0, du)/WH_SCOPE;
+      const onLine = du < 130 && Math.hypot(ox - wh.ox, oy - wh.oy) < k.r + 2.6;
+      c.globalAlpha = 0.2 + 0.8*near*near;
+      c.fillStyle = onLine ? '#fc4340' : '#d1faff'; c.shadowColor = onLine ? '#fc4340' : '#0bd5ed'; c.shadowBlur = onLine ? 14 : 6;
+      c.beginPath(); c.arc(X(ox), Y(oy), Math.max(3, k.r*S*(0.35 + 0.65*near)), 0, Math.PI*2); c.fill();
+    }
+    c.globalAlpha = 1;
+    for (const sc of saucers){
+      if (!sc.active) continue;
+      _rel.subVectors(sc.mesh.position, ship.pos); if (_rel.dot(fwd) < -10) continue;
+      let lx = wh.ox + _rel.dot(right), ly = wh.oy + _rel.dot(wh.up); const d = Math.hypot(lx, ly), lim = WH_R*0.95;
+      if (d > lim){ lx *= lim/d; ly *= lim/d; }
+      const x = X(lx), y = Y(ly), z = (sc.small ? 6 : 8) * RS;
+      c.fillStyle = '#fc4340'; c.shadowColor = '#fc4340'; c.shadowBlur = 10;
+      c.beginPath(); c.moveTo(x, y-z); c.lineTo(x+z, y); c.lineTo(x, y+z); c.lineTo(x-z, y); c.closePath(); c.fill();
+    }
+    const x = X(wh.ox), y = Y(wh.oy);
+    c.fillStyle = '#0bd5ed'; c.shadowColor = '#0bd5ed'; c.shadowBlur = 10;
+    c.beginPath(); c.moveTo(x, y-11*RS); c.lineTo(x+8*RS, y+8*RS); c.lineTo(x, y+4*RS); c.lineTo(x-8*RS, y+8*RS); c.closePath(); c.fill();
+    c.shadowBlur = 0;
+  }
+
+  // ---------------------------------------------------------------
   // LOOP
   // ---------------------------------------------------------------
   const clock = new THREE.Clock();
@@ -2151,7 +2451,9 @@
     { name:'HOSTILE CONTACT', game:'asteroids', start:4, rounds:2, type:'ASTEROIDS · 2 ROUNDS',
       obj:'CLEAR TWO ROUNDS WITH HOSTILE SAUCERS IN THE FIELD',
       tip:'SHIELDS ONLY RECHARGE BETWEEN ROUNDS &nbsp;•&nbsp; ONE HIT DESTROYS A SAUCER' },
-    { name:'COMING SOON', soon:true, type:'NEW GAME' },
+    { name:'WORMHOLE', game:'wormhole', type:'WORMHOLE RUN',
+      obj:'REACH THE FAR END OF THE WORMHOLE BEFORE THE CLOCK RUNS OUT',
+      tip:'STEER WITH WASD &nbsp;•&nbsp; STAY OFF THE WALLS &nbsp;•&nbsp; CRUISE WON\'T GET YOU THERE: BOOST (E) &nbsp;•&nbsp; HITS SLOW YOU DOWN' },
   ];
   const PLAYABLE = MISSIONS.filter(m => !m.soon).length;
   const RANKS = [[0,'CADET'],[3,'ENSIGN'],[6,'LIEUTENANT JG'],[9,'LIEUTENANT'],[12,'LT COMMANDER'],[15,'COMMANDER']];
@@ -2214,7 +2516,7 @@
     o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t+0.45);
   }
   function paintKeys(M){
-    const k = [['DODGE','WASD'], ['TURN','L / R'], [M.game === 'trial' ? 'BOOST' : 'THRUST','E'], ['BRAKE','Q'], ['FIRE','SPACE'], ['PAUSE','ESC']];
+    const k = M.game === 'wormhole' ? [['STEER','WASD'], ['LOOK BACK','C'], ['BOOST','E'], ['BRAKE','Q'], ['FIRE','SPACE'], ['PAUSE','ESC']] : [['DODGE','WASD'], ['TURN','L / R'], [M.game === 'trial' ? 'BOOST' : 'THRUST','E'], ['BRAKE','Q'], ['FIRE','SPACE'], ['PAUSE','ESC']];
     ov.keys.innerHTML = k.map(([a, b]) => '<div class="k"><i>' + a + '</i><b>' + b + '</b></div>').join('<div class="div"></div>');
   }
 
@@ -2320,6 +2622,11 @@
     return false;
   }
   function campaignInit(){
+    // a pilot who finished the old last mission (when the list was shorter) gets the next one unlocked
+    prog.stars.forEach((st, i) => { if (st) prog.unlocked = Math.max(prog.unlocked, Math.min(i + 2, PLAYABLE)); });
+    // test link: ?mission=6 opens that mission's card unlocked (for this visit only, until it's completed)
+    const q = parseInt(new URLSearchParams(location.search).get('mission'), 10);
+    if (q >= 1 && q <= PLAYABLE){ prog.unlocked = Math.max(prog.unlocked, q); selM = q - 1; loadMission(selM); showMap(); return; }
     selM = Math.min(prog.unlocked, PLAYABLE) - 1;
     loadMission(selM);
     showMap();
@@ -2337,12 +2644,15 @@
     idleAmt += ((paused ? 1 : 0) - idleAmt) * Math.min(1, rawDt * 1.4); // eases in behind overlays, out on resume
     const flying = mission === 'flying' && !paused;
 
+    let turnFeel = 0;
+    if (gameMode === 'wormhole') turnFeel = whFly(dt, flying);
+    else {
     // --- turning: mouse (pointer lock) or ← → keys
     const turnTarget = ((keys.turnL ? 1 : 0) - (keys.turnR ? 1 : 0)) * TURN_RATE;
     ship.yawRate += (turnTarget - ship.yawRate) * Math.min(1, 8*dt);
-    const mouseTurn = flying ? -mouseDX * MOUSE_TURN : 0; mouseDX = 0;
+    const mouseTurn = flying ? -mouseDX * MOUSE_TURN : 0; mouseDX = 0; mouseDY = 0;
     ship.yaw += ship.yawRate*dt + mouseTurn;
-    const turnFeel = dt > 0 ? ship.yawRate + mouseTurn/dt*0.15 : 0;
+    turnFeel = dt > 0 ? ship.yawRate + mouseTurn/dt*0.15 : 0;
     fwd.set(-Math.sin(ship.yaw), 0, -Math.cos(ship.yaw));
     right.set(Math.cos(ship.yaw), 0, -Math.sin(ship.yaw));
 
@@ -2400,10 +2710,11 @@
     const fov = 58 + thrustAmt*(gameMode === 'trial' ? 9 : 8) - brakeAmt*3; // boost widens the view
     if (Math.abs(camera.fov - fov) > 0.01){ camera.fov = fov; camera.updateProjectionMatrix(); }
     camera.updateMatrixWorld();
+    } // end of the open-space flight model (the wormhole has its own, in whFly)
     sky.position.copy(camera.position);
     sky.rotation.y += rawDt * 0.0035; // distant stars wheel very slowly, always
     updatePlanets(rawDt);
-    updateDust(camera.position, shipVel, gameMode === 'trial' ? 0 : clamp((shipVel.length() - 30) / 40, 0, 1) * (0.4 + 0.6*thrustAmt)); // no streak lines in time trial
+    updateDust(camera.position, shipVel, gameMode !== 'asteroids' ? 0 : clamp((shipVel.length() - 30) / 40, 0, 1) * (0.4 + 0.6*thrustAmt)); // no streak lines in time trial
     updateNearDust(camera.position);
 
     // --- rocks
@@ -2414,6 +2725,7 @@
     for (const k of rocks){
       if (!k.active) continue;
       const p = k.mesh.position;
+      if (gameMode === 'wormhole' && k.wh && wh.u - k.wh.u > 90){ k.active = false; k.mesh.visible = false; continue; } // long gone behind you
       // rocks home in on you: steer their drift toward the ship. Smaller pieces are faster and turn harder,
       // and every round makes them all quicker and more aggressive.
       if (k.stun > 0) k.stun -= dt;
@@ -2437,8 +2749,9 @@
         _a.copy(_d).normalize().multiplyScalar(top);
         k.vel.lerp(_a, Math.min(1, turn*dt));
       }
-      p.addScaledVector(k.vel, dt);
-      if (Math.abs(p.y) > ALT_BAND){ p.y = Math.sign(p.y)*ALT_BAND; k.vel.y *= -1; }
+      if (gameMode === 'wormhole') whMoveRock(k, dt);
+      else p.addScaledVector(k.vel, dt);
+      if (gameMode !== 'wormhole' && Math.abs(p.y) > ALT_BAND){ p.y = Math.sign(p.y)*ALT_BAND; k.vel.y *= -1; }
       if (gameMode === 'asteroids'){ p.x = wrapNear(p.x, ship.pos.x, SECTOR); p.z = wrapNear(p.z, ship.pos.z, SECTOR); }
       k.mesh.rotation.x += k.rot.x*rawDt; k.mesh.rotation.y += k.rot.y*rawDt; k.mesh.rotation.z += k.rot.z*rawDt; // tumble never stops
 
@@ -2516,6 +2829,12 @@
       updateTrialVisuals(rawDt, camT);
     }
 
+    // --- wormhole: the clock (stops once you're through the exit)
+    if (gameMode === 'wormhole'){
+      whVisuals(camT);
+      if (flying && !wh.done){ waveTime = Math.max(0, waveTime - dt); if (waveTime <= 0) endMission('OUT OF TIME'); }
+    }
+
     // --- waves
     if (flying && gameMode === 'asteroids'){
       if (waveBreak > 0){
@@ -2532,9 +2851,9 @@
       }
     }
     if (banner > 0) banner -= dt;
-    if (missionDoneT > 0){ missionDoneT -= dt; if (missionDoneT <= 0) finishAsteroids(); }
+    if (missionDoneT > 0){ missionDoneT -= dt; if (missionDoneT <= 0){ if (gameMode === 'wormhole') finishWormhole(); else finishAsteroids(); } }
 
-    if (actx) updateEngine(thrustAmt, ship.vel.length() / (gameMode === 'trial' ? TRIAL_MAX : MAX_SPEED));
+    if (actx) updateEngine(thrustAmt, gameMode === 'wormhole' ? wh.spd / WH_MAX : ship.vel.length() / (gameMode === 'trial' ? TRIAL_MAX : MAX_SPEED));
     updateHud(dt, bestDist, turnFeel);
     drawRadar();
     renderer.render(scene, camera);
@@ -2556,12 +2875,13 @@
     setMono(el.time, fmtTime(trialOn ? Math.max(0, trial.left) : waveTime));
     hudTick += dt;
     if (hudTick > 0.12){ hudTick = 0; jitterV = Math.round(Math.random()*2 - 1); jitterG = Math.round((Math.random()-0.5)*8); }
-    const speed = Math.hypot(shipVel.x, shipVel.z);
+    const speed = gameMode === 'wormhole' ? wh.spd : Math.hypot(shipVel.x, shipVel.z);
     setMono(el.velocity, Math.max(0, Math.round(speed*1.2) + (speed > 1 ? jitterV : 0)));
     if (trialOn) paintBoost();
     const left = rocksAlive();
     const hl = hitsLeft();
     el.dist.textContent = trialOn ? 'MISSION ' + (curM + 1) + ' · GATE ' + Math.min(trial.next + 1, GATE_N) + '/' + GATE_N + ' · LAP ' + fmtTime(trial.lap + trial.penalty)
+      : gameMode === 'wormhole' ? (wh.done ? 'WORMHOLE CLEARED' : missionTag() + ' · EXIT ' + whLeft())
       : missionDoneT > 0 ? 'MISSION COMPLETE' : waveBreak > 0 ? 'NEXT ROUND INCOMING' : missionTag() + ' · ' + hl + (hl === 1 ? ' HIT' : ' HITS') + ' TO CLEAR';
     if (timeBump > 0){ timeBump -= dt; }
     el.time.style.filter = timeBump > 0 ? 'drop-shadow(0 0 8px #0bd5ed) brightness(1.4)' : '';
@@ -2584,6 +2904,18 @@
       else if (trial.next === GATE_N - 1) { alert = 'FINAL GATE'; cls = 'steady info'; }
       else if (threats.ahead < 90) alert = 'DEBRIS AHEAD';
     }
+    else if (gameMode === 'wormhole'){
+      if (threats.ahead < 35) { alert = 'EVASIVE ACTION'; cls = 'urgent'; }
+      else if (wh.scrapeNote > 0) { alert = 'HULL SCRAPE'; cls = 'urgent'; }
+      else if (wh.wall > 0.82) { alert = 'WALL PROXIMITY'; cls = 'urgent amber'; }
+      else if (saucerAlert > 0) { alert = 'VESSEL DETECTED'; }
+      else if (shield <= 0) { alert = 'SHIELDS DOWN'; cls = 'steady'; }
+      else if (wh.done) { alert = 'WORMHOLE CLEARED'; cls = 'steady info'; }
+      else if (waveTime < 10) { alert = 'TIME CRITICAL'; cls = 'urgent'; }
+      else if (WH_EXIT - wh.u < 450) { alert = 'EXIT AHEAD'; cls = 'steady info'; }
+      else if (threats.ahead < 90) alert = 'DEBRIS AHEAD';
+      else if (shield / SHIELD_MAX <= 1/3) { alert = 'SHIELDS CRITICAL'; }
+    }
     else if (threats.ahead < 35) { alert = 'EVASIVE ACTION'; cls = 'urgent'; }
     else if (hostileBehind < 140) { alert = 'HOSTILE BEHIND'; cls = 'urgent'; }
     else if (threats.behind < 60) { alert = 'DEBRIS BEHIND'; cls = 'urgent'; }
@@ -2593,7 +2925,7 @@
     else if (shield <= 0) { alert = 'SHIELDS DOWN'; cls = 'steady'; }
     else if (shield / SHIELD_MAX <= 1/3) { alert = 'SHIELDS CRITICAL'; }
     if (alert && el.warning.textContent !== alert) el.warning.textContent = alert;
-    if (trialOn) updateTrialAdvice(dt); else updateAdvice(dt, hl);
+    if (trialOn) updateTrialAdvice(dt); else if (gameMode === 'wormhole') updateWormholeAdvice(dt); else updateAdvice(dt, hl);
     updateGateMarker();
     el.warning.className = 'abs' + (alert ? ' on ' + cls : '');
 
@@ -2628,7 +2960,8 @@
     }
 
     // side tapes: left = altitude (vertical dodge), right = sideways drift
-    const alt = ship.pos.y * 5, lat = clamp((shipVel.dot(right)) * 5, -200, 200);
+    const wormOn = gameMode === 'wormhole'; // in the tube the tapes show where you sit across it
+    const alt = wormOn ? wh.oy * 8 : ship.pos.y * 5, lat = wormOn ? wh.ox * 8 : clamp((shipVel.dot(right)) * 5, -200, 200);
     el.altL.style.top = (tapeY(alt) - 29.35).toFixed(1) + 'px';
     el.altR.style.top = (tapeY(lat) - 28.35).toFixed(1) + 'px';
     el.altLTxt.textContent = fmtM(alt);
@@ -2708,6 +3041,7 @@
     c.save();
     // the Figma ring frames the scope, so no outer circle here — just faint range rings and crosshair
     c.beginPath(); c.arc(RC, RC, RR, 0, Math.PI*2); c.fillStyle = 'rgba(0,8,14,0.5)'; c.fill();
+    if (gameMode === 'wormhole'){ c.clip(); drawRadarTube(c); c.restore(); return; }
     c.lineWidth = 2; c.strokeStyle = 'rgba(11,213,237,0.22)';
     for (const f of [1/3, 2/3]){ c.beginPath(); c.arc(RC, RC, RR*f, 0, Math.PI*2); c.stroke(); }
     c.beginPath(); c.moveTo(RC, RC-RR); c.lineTo(RC, RC+RR); c.moveTo(RC-RR, RC); c.lineTo(RC+RR, RC); c.stroke();

@@ -195,3 +195,22 @@
 - Pick final Eurostile weight (Medium vs Black) and drop the F toggle.
 - Touch controls (tap-to-fire works; no on-screen steering).
 - Vite + npm three.js migration and module split (scene / hud / controls / phasers / main).
+
+## Mission 6 — Wormhole (2026-12-14, prototype)
+- Idea (Orlando): an added mission after Bobby Roe's fly-through wireframe wormhole
+  (https://github.com/bobbyroe/flythru-wireframe-wormhole), using our look, rocks and saucers. Replaces the COMING SOON card.
+- Tube: a long winding path (46 points, gentle climbs) as a cyan wire tube, radius 22: rings every 8 (every 5th brighter)
+  + 16 lines along it, warming to ice over the last 900. Frames use world up, so the view never rolls on its own.
+  Light pulses race ahead down the tube; the exit portal (rings + glow, no fog) is a beacon at 4,700. Fog 0.0062 in the tube; planets hidden.
+- Flight: the ship rides the tube. Cruise 55, E boosts to 100, Q brakes to 28. WASD / arrows / mouse slide you across
+  the tube (same dodge feel). Walls: bounce; a hard hit (> 9) = HULL SCRAPE, −22 shield. Camera looks 26 ahead and banks into slides.
+- Clock: 01:14:03, nothing adds time. Cruise alone falls short (needs ~63 average), so boosting is required. Every hit
+  cuts speed to 60%. Advice line shows pace: BEHIND PACE · NEED VELOCITY N / ON PACE · EXIT IN N M.
+- Hazards (fixed layout, seed 6006, denser further in): drifting rocks, rocks orbiting the tube, oncoming rocks; set pieces at
+  900/2,400/3,900 (debris rings, centre open) and 1,650/3,150 (a big rock plugging the centre). Phaser hits break rocks (no splitting).
+  Saucers from ~24 s, every 15–22 s, ride 55–95 ahead weaving round the tube and fire back; small ones after 3,000.
+- Radar = a scope looking down the tube: ring = wall (amber when close), rocks in the next 240 by where they sit across the
+  tube (near = bigger/brighter, red = on your line), saucers as diamonds, you as the chevron. Tapes = your offset across the tube.
+- Win: reach the exit → leftover time ×100 to score, debrief (stars by hits; scrapes count). Fail: OUT OF TIME / HULL BREACH.
+- Test link: ?mission=6 opens the map with mission 6 selected and unlocked (any mission number works).
+- Pilots who had finished mission 5 when it was last get mission 6 unlocked automatically.
