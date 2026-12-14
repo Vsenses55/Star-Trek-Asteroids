@@ -730,17 +730,18 @@
     engine.lp.frequency.setTargetAtTime(110 + speedFrac*80 + t*300, now, 0.15);
   }
   function toggleMute(){ muted = !muted; muteEl.textContent = muted ? 'SOUND OFF' : 'SOUND ON'; }
-  function sfxPhaser(){
+  function sfxPhaser(ramp = 0){
     const ac = audio(); if (!ac) return;
     const t = ac.currentTime, out = ac.createGain(), lp = ac.createBiquadFilter();
+    const len = 0.32 - 0.16*ramp, vol = 0.09 - 0.03*ramp; // rapid fire: shorter, quieter blips so they don't stack into noise
     lp.type = 'lowpass'; lp.frequency.value = 2600; out.gain.setValueAtTime(0.0001, t);
-    out.gain.exponentialRampToValueAtTime(0.09, t+0.02); out.gain.exponentialRampToValueAtTime(0.0001, t+0.32);
+    out.gain.exponentialRampToValueAtTime(vol, t+0.015); out.gain.exponentialRampToValueAtTime(0.0001, t+len);
     lp.connect(out); out.connect(ac.destination);
     [880, 886, 1320].forEach((f, i) => {
       const o = ac.createOscillator(); o.type = i === 2 ? 'square' : 'sawtooth';
-      o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f*0.82, t+0.3);
+      o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f*0.82, t+len);
       const g = ac.createGain(); g.gain.value = i === 2 ? 0.25 : 0.5;
-      o.connect(g); g.connect(lp); o.start(t); o.stop(t+0.34);
+      o.connect(g); g.connect(lp); o.start(t); o.stop(t+len+0.02);
     });
   }
   function sfxBoom(big){
@@ -858,6 +859,13 @@
   const fwd = new THREE.Vector3(), right = new THREE.Vector3(), shipVel = new THREE.Vector3();
   let shield = SHIELD_MAX, flashTimer = 0, regenDelay = 0, impactNote = 0, invuln = 0;
   let score = 0, energy = 100, cooldown = 0, energyDelay = 0, firing = false, nextSide = 1;
+  // Rapid fire: hold the trigger and the phasers spin up from a steady shot to a fast stream, and each shot costs less charge.
+  // Tap or release and it drops back to the steady rate. Tune it here.
+  const FIRE_GAP_SLOW = 0.24, FIRE_GAP_FAST = 0.09;   // seconds between shots (≈4/s → ≈11/s)
+  const FIRE_COST_SLOW = 10,  FIRE_COST_FAST = 5;     // charge per shot (of 100)
+  const FIRE_RAMP = 0.7;                              // seconds of holding to reach full rate
+  const RECHARGE_RATE = 30, RECHARGE_DELAY = 0.25;    // charge per second, and the pause after the last shot
+  let holdT = 0;
   let timeBump = 0, fireQueued = false;
   let wave = 1, waveTime = WAVE_TIME, waveBreak = 0, wavesCleared = 0;
   let curM = 0, hitsTaken = 0, missionDoneT = 0; // campaign: current mission, hits taken this mission, pause before the debrief
@@ -981,7 +989,7 @@
     for (const k of rocks){ k.active = false; k.mesh.visible = false; }
     for (const sh of shards){ sh.active = false; sh.mesh.visible = false; }
     ship.pos.set(0,0,0); ship.vel.set(0,0,0); ship.yaw = 0; ship.yawRate = 0; ship.strafeV = 0; ship.vy = 0;
-    shield = SHIELD_MAX; score = 0; energy = 100; cooldown = 0; regenDelay = 0; impactNote = 0; flashTimer = 0; invuln = 0;
+    shield = SHIELD_MAX; score = 0; energy = 100; cooldown = 0; holdT = 0; regenDelay = 0; impactNote = 0; flashTimer = 0; invuln = 0;
     repairDamage(true);
     wave = 1; wavesCleared = 0; waveBreak = 0; lockTarget = null; litShown = -1;
     for (const sc of saucers) removeSaucer(sc);
@@ -998,8 +1006,9 @@
   }
 
   function fire(){
-    if (cooldown > 0 || energy < 10 || keys.rear) return;
-    cooldown = 0.24; energy -= 10; energyDelay = 0.5;
+    const ramp = Math.min(1, holdT / FIRE_RAMP), cost = FIRE_COST_SLOW + (FIRE_COST_FAST - FIRE_COST_SLOW) * ramp;
+    if (cooldown > 0 || energy < cost || keys.rear) return;
+    cooldown = FIRE_GAP_SLOW + (FIRE_GAP_FAST - FIRE_GAP_SLOW) * ramp; energy -= cost; energyDelay = RECHARGE_DELAY;
     const b = beams.find(x => x.life <= 0) || beams[0];
     b.side = nextSide; nextSide *= -1; b.life = 0.2; b.g.visible = true; b.target = lockTarget;
     if (lockTarget){
@@ -1011,7 +1020,7 @@
       b.end.set(0, 0, -260).applyMatrix4(camera.matrixWorld);
     }
     el.pflash.classList.add('on'); setTimeout(() => el.pflash.classList.remove('on'), 90);
-    sfxPhaser();
+    sfxPhaser(ramp);
   }
 
   // ---------------------------------------------------------------
@@ -1848,6 +1857,7 @@
   const adviceEl = document.getElementById('advice');
   let advText = '', advPri = 99, advHold = 0, calmFor = 0, roundAge = 0;
   const TIPS = [
+    'HOLD SPACE · PHASERS SPIN UP TO RAPID FIRE',
     'KILLS WHILE THRUSTING SCORE DOUBLE',
     'SHIELDS ONLY RECHARGE WHEN YOU CLEAR A ROUND',
     'SMALL ROCKS ARE THE FASTEST · TAKE THEM OUT FIRST',
@@ -2253,9 +2263,10 @@
 
     // --- phasers
     cooldown = Math.max(0, cooldown - dt);
+    holdT = (firing && flying) ? holdT + dt : 0;
     if ((firing || fireQueued) && flying) fire(); // a quick tap still fires even if released before the next frame
     fireQueued = false;
-    if (energyDelay > 0) energyDelay -= dt; else energy = Math.min(100, energy + 22*dt);
+    if (energyDelay > 0) energyDelay -= dt; else energy = Math.min(100, energy + RECHARGE_RATE*dt);
     for (const b of beams){
       if (b.life <= 0) continue;
       b.life -= dt;

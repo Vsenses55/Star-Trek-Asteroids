@@ -183,8 +183,12 @@
 - Shield 257 + 17-segment-per-side meter in the Figma lit/unlit colors (v3 behaviour above).
 - Figma's hidden "Thrust" slot reused as SCORE; mirrored bottom-right as PHASERS charge.
 - 3D starfield of ~1,400–1,500 round points + fixed-pixel distant layers.
-- Phasers: hold to auto-fire ~4/s, 10% charge per shot, twin alternating orange beams, impact flare,
-  synthesized Web Audio sfx.
+- Phasers: hold to auto-fire, twin alternating orange beams, impact flare, synthesized Web Audio sfx.
+  Rapid fire (2026-12-14, Orlando: firing felt too limited against Mission 5's swarm): holding the trigger spins the
+  phasers up over 0.7 s from ~4 shots/s (0.24 s gap, 10% charge) to ~11/s (0.09 s gap, 5% charge); tap or release drops
+  back to the steady rate. Charge refills 30/s after a 0.25 s pause (was 22/s after 0.5 s). Holding for 10 s fires 36
+  shots (was 18); a full charge is ~17 shots in the first 2 s (was 9). Shots get shorter and quieter as the stream speeds up.
+  Tuning constants FIRE_GAP_*, FIRE_COST_*, FIRE_RAMP, RECHARGE_* sit next to `let score = …` in src/v3/script.js.
 
 ## Open ideas / next steps
 - Playtest the homing rocks: too much / too little pressure? Levers: top speeds, turn rates, approach-angle spread,
