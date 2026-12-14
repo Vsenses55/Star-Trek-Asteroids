@@ -928,7 +928,7 @@
     let l2;
     if (gameMode === 'trial') l2 = 'GATE ' + Math.min(trial.next + 1, GATE_N) + ' OF ' + GATE_N + ' &nbsp;•&nbsp; ' + trial.clean + ' CLEAN';
     else { const hl = hitsLeft(); l2 = hl + (hl === 1 ? ' HIT' : ' HITS') + ' LEFT TO CLEAR' + (wavesCleared > 0 ? ' &nbsp;•&nbsp; ' + wavesCleared + (wavesCleared === 1 ? ' ROUND' : ' ROUNDS') + ' CLEARED' : ''); }
-    showOverlay({ panel:{ i:curM, stars:prog.stars[curM] || 0 }, title:'MISSION FAILED', red:true, line1:reason, line2:l2, button:'TRY AGAIN', link:'MISSION MAP', keys:false, debrief:true });
+    showOverlay({ scoreLabel:missionLabel(curM), title:'MISSION FAILED', red:true, line1:reason, line2:l2, button:'TRY AGAIN', link:'MISSION MAP', keys:false, debrief:true });
   }
 
   function resetMission(){
@@ -1686,7 +1686,7 @@
     if (curM !== i || mission !== 'ready') loadMission(i);
     const M = MISSIONS[i];
     paintKeys(M);
-    showOverlay({ panel:{ i, stars:prog.stars[i] || 0 }, title:M.name, line1:M.obj, line2:M.tip,
+    showOverlay({ scoreLabel:'MISSION ' + pad2(i + 1) + ' OF ' + pad2(PLAYABLE), title:M.name, line1:M.obj, line2:M.tip,
       button:'ENGAGE', link:'MISSION MAP' });
   }
   function missionComplete(r){
