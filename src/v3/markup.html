@@ -255,6 +255,15 @@
   /* the circular reticle competes with the circular gates, so it fades out in time trial (lock box still shows) */
   #reticle{ transition:opacity .4s ease; }
   #stage.mode-trial #reticle{ opacity:0; }
+  /* boost meter: only in time trial */
+  #boost{ opacity:0; transition:opacity .4s ease; }
+  #stage.mode-trial #boost{ opacity:1; }
+  #boost-bar{ display:flex; gap:3px; }
+  #boost-bar i{ width:9px; height:6px; background:rgba(11,213,237,.16); transition:background .15s, box-shadow .15s; }
+  #boost-bar i.on{ background:var(--cyan); box-shadow:0 0 6px rgba(11,213,237,.7); }
+  #boost.low #boost-bar i.on{ background:#ffc04a; box-shadow:0 0 6px rgba(255,192,74,.7); }
+  #boost.gain #boost-bar i.on{ background:#d1faff; box-shadow:0 0 10px rgba(209,250,255,.9); }
+  #boost.live #boost-bar i.on{ box-shadow:0 0 10px rgba(11,213,237,1); }
   #warning.amber{ color:#ffc04a; text-shadow:0 0 10px rgba(255,192,74,.8); }
   #advice.amber{ color:#ffc04a; }
   .edge.gate{ border-bottom-color:var(--cyan); filter:drop-shadow(0 0 6px var(--cyan)); }
@@ -364,6 +373,11 @@
     <div class="abs" style="left:138px;top:125px;width:84px;height:46px">
       <div class="abs lbl cx" style="left:42px;top:0">VELOCITY</div>
       <div class="abs num big trim cx" id="velocity" style="left:50%;top:14px">45</div>
+    </div>
+    <!-- time trial: boost meter -->
+    <div class="abs" id="boost" style="left:122px;top:190px;width:116px;height:24px">
+      <div class="abs lbl cx" style="left:58px;top:0">BOOST</div>
+      <div class="abs" id="boost-bar" style="left:0;top:15px"></div>
     </div>
     <div class="abs" style="left:885px;top:80px;width:148px;height:42px">
       <div class="abs lbl cx" style="left:calc(50% + 1.5px);top:0">TIME REMAINING</div>

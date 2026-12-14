@@ -260,6 +260,15 @@
   /* the circular reticle competes with the circular gates, so it fades out in time trial (lock box still shows) */
   #reticle{ transition:opacity .4s ease; }
   #stage.mode-trial #reticle{ opacity:0; }
+  /* boost meter: only in time trial */
+  #boost{ opacity:0; transition:opacity .4s ease; }
+  #stage.mode-trial #boost{ opacity:1; }
+  #boost-bar{ display:flex; gap:3px; }
+  #boost-bar i{ width:9px; height:6px; background:rgba(11,213,237,.16); transition:background .15s, box-shadow .15s; }
+  #boost-bar i.on{ background:var(--cyan); box-shadow:0 0 6px rgba(11,213,237,.7); }
+  #boost.low #boost-bar i.on{ background:#ffc04a; box-shadow:0 0 6px rgba(255,192,74,.7); }
+  #boost.gain #boost-bar i.on{ background:#d1faff; box-shadow:0 0 10px rgba(209,250,255,.9); }
+  #boost.live #boost-bar i.on{ box-shadow:0 0 10px rgba(11,213,237,1); }
   #warning.amber{ color:#ffc04a; text-shadow:0 0 10px rgba(255,192,74,.8); }
   #advice.amber{ color:#ffc04a; }
   .edge.gate{ border-bottom-color:var(--cyan); filter:drop-shadow(0 0 6px var(--cyan)); }
@@ -369,6 +378,11 @@
     <div class="abs" style="left:138px;top:125px;width:84px;height:46px">
       <div class="abs lbl cx" style="left:42px;top:0">VELOCITY</div>
       <div class="abs num big trim cx" id="velocity" style="left:50%;top:14px">45</div>
+    </div>
+    <!-- time trial: boost meter -->
+    <div class="abs" id="boost" style="left:122px;top:190px;width:116px;height:24px">
+      <div class="abs lbl cx" style="left:58px;top:0">BOOST</div>
+      <div class="abs" id="boost-bar" style="left:0;top:15px"></div>
     </div>
     <div class="abs" style="left:885px;top:80px;width:148px;height:42px">
       <div class="abs lbl cx" style="left:calc(50% + 1.5px);top:0">TIME REMAINING</div>
@@ -673,6 +687,25 @@
     color:0xdff8ff, size:2, sizeAttenuation:false, transparent:true, opacity:0.85,
     depthWrite:false, fog:false, blending:THREE.AdditiveBlending }));
   dust.frustumCulled = false; scene.add(dust);
+  // time trial: a layer of fine dust packed close around the ship. Close things passing fast is what reads as speed,
+  // so this gives the race its sense of pace without streak lines. Same crisp 2px points as the far dust.
+  const NEAR_DUST = 900, NBOX = { x:50, y:28, z:90 };
+  const nearPos = new Float32Array(NEAR_DUST*3), nearGeo = new THREE.BufferGeometry();
+  for (let i=0;i<NEAR_DUST;i++){ nearPos[i*3] = (Math.random()*2-1)*NBOX.x; nearPos[i*3+1] = (Math.random()*2-1)*NBOX.y; nearPos[i*3+2] = (Math.random()*2-1)*NBOX.z; }
+  nearGeo.setAttribute('position', new THREE.BufferAttribute(nearPos, 3));
+  const nearDust = new THREE.Points(nearGeo, new THREE.PointsMaterial({ color:0xc9f6ff, size:2, sizeAttenuation:false, transparent:true, opacity:0.55,
+    depthWrite:false, fog:true, blending:THREE.AdditiveBlending }));
+  nearDust.frustumCulled = false; nearDust.visible = false; scene.add(nearDust);
+  function updateNearDust(c){
+    nearDust.visible = gameMode === 'trial';
+    if (!nearDust.visible) return;
+    for (let i=0;i<NEAR_DUST;i++){
+      nearPos[i*3]   = wrapNear(nearPos[i*3],   c.x, NBOX.x);
+      nearPos[i*3+1] = wrapNear(nearPos[i*3+1], c.y, NBOX.y);
+      nearPos[i*3+2] = wrapNear(nearPos[i*3+2], c.z, NBOX.z);
+    }
+    nearGeo.attributes.position.needsUpdate = true;
+  }
   const streakPos = new Float32Array(DUST*6), streakGeo = new THREE.BufferGeometry();
   streakGeo.setAttribute('position', new THREE.BufferAttribute(streakPos,3));
   const streakMat = new THREE.LineBasicMaterial({ color:0xbff4ff, transparent:true, opacity:0, depthWrite:false, fog:false, blending:THREE.AdditiveBlending });
@@ -932,7 +965,7 @@
     spawnFracture(s.mesh.position, 3, 18, 'red', s.vel);
     spawnImpact(s.mesh.position, s.r * 3.5);
     if (byPhaser) score += (s.small ? 1000 : 200) * (thrustAmt > 0.5 ? 2 : 1);
-    if (byPhaser && gameMode === 'trial'){ trial.left = Math.min(TRIAL_CAP, trial.left + 2); trial.killNote = 1.6; trial.passNote = 0; } // +2 s for shooting one down
+    if (byPhaser && gameMode === 'trial'){ trial.left = Math.min(TRIAL_CAP, trial.left + 2); trial.killNote = 1.6; trial.passNote = 0; trial.boost = Math.min(1, trial.boost + BOOST_KILL); trial.boostGain = 0.6; } // +2 s for shooting one down
     sfxBoom(true);
     removeSaucer(s);
   }
@@ -974,8 +1007,8 @@
         _d.copy(ship.pos).addScaledVector(fwd, 70 + 20*Math.sin(s.phase*0.7)).addScaledVector(right, s.side*(26 + 14*Math.sin(s.phase*1.1)));
         _d.y += 6 + 7*Math.sin(s.phase*1.3);
         if (s.life < 3) _d.addScaledVector(fwd, 500).y += 60;
-        _a.subVectors(_d, p).multiplyScalar(1.6); if (_a.length() > 130) _a.setLength(130);
-        s.vel.lerp(_a, Math.min(1, 3*dt));
+        _a.subVectors(_d, p).multiplyScalar(1.8); if (_a.length() > 200) _a.setLength(200); // fast enough to keep station on a boost
+        s.vel.lerp(_a, Math.min(1, 5*dt));
       }
       // classic zig-zag: change course every couple of seconds
       else if ((s.turnT -= dt) <= 0){
@@ -1506,9 +1539,14 @@
   // gates sit this far above the racing line, so the arrow rails (RAIL_Y below the line) run through their lower half
   // and you can fly anywhere from just above the arrows up through the middle and still make it
   const GATE_LIFT = 6;
-  const TRIAL_START = 15, TRIAL_CAP = 40, PACE = 46, MISS_PEN = 3, TRIAL_GRIP = 2.2;
+  const TRIAL_START = 12, TRIAL_CAP = 40, MISS_PEN = 3, TRIAL_GRIP = 3.6;
+  // time trial speed: a fast cruise plus a real boost. Each clean gate adds a bit less time than the gap takes at cruise
+  // (PACE_SLACK), so cruising alone only just finishes and boosting is how you bank a margin.
+  const TRIAL_MAX = 135, BOOST_ACC = 95, PACE_SLACK = 1.08;
+  const BOOST_DRAIN = 0.3, BOOST_GATE = 0.3, BOOST_KILL = 0.25; // a full meter = ~3.3 s of boost; clean gates and kills refill it
   const RIDE_H = 5;       // you start (and the hints steer you) this far above the racing line: clear of the arrows, near gate centre
-  const CRUISE = 45, CRUISE_ACC = 30, COAST_DEC = 8; // time trial: the ship cruises on its own; thrust boosts above it, brake slows below it
+  const CRUISE = 80, CRUISE_ACC = 45, COAST_DEC = 30; // time trial: the ship cruises on its own; thrust boosts above it, brake slows below it
+  // (a course can set its own cruise speed; course 2 runs a little faster)
   const ZERO = new THREE.Vector3(), _zAxis = new THREE.Vector3(0,0,1), _t1 = new THREE.Vector3(), _t2 = new THREE.Vector3();
   const _cTan = new THREE.Vector3(), _cRight = new THREE.Vector3(), _cUp = new THREE.Vector3(), _col = new THREE.Color();
   const trialGroup = new THREE.Group(); scene.add(trialGroup);
@@ -1521,10 +1559,11 @@
       [0,0,0],[0,0,-180],[60,6,-380],[220,14,-520],[420,8,-540],[580,-6,-420],[640,-18,-220],[560,-10,-20],
       [380,6,80],[200,20,40],[60,12,180],[-60,-4,360],[-260,-16,420],[-440,-8,300],[-500,8,80],[-420,18,-120],
       [-260,6,-200],[-180,0,-320] ] },
-    { name:'COURSE 2', seed:4242, hostiles:true, pts:[  // breaks left, big sweeping loop, then a climbing run back across the top
-      [0,0,0],[0,4,-170],[-70,14,-340],[-240,22,-430],[-430,12,-380],[-540,-6,-220],[-560,-20,-20],[-480,-14,170],
-      [-320,0,280],[-140,14,300],[20,22,230],[180,10,140],[300,-8,10],[320,-20,-180],[220,-10,-340],[60,6,-470],
-      [-80,16,-600],[-200,4,-720] ] },
+    { name:'COURSE 2', seed:4242, hostiles:true, cruise:90, pts:[
+      // long sweeping left → climb to a crest → steep dive into a low run → long sweeping right → a short climb → dip to the finish
+      [0,0,0],[0,2,-170],[-60,8,-350],[-200,12,-480],[-380,10,-540],[-560,4,-480],
+      [-680,14,-330],[-720,26,-150],[-700,31,40],[-620,8,200],[-500,-24,320],[-340,-28,380],
+      [-160,-18,380],[0,-4,320],[120,8,200],[180,18,40],[180,22,-140],[120,8,-300],[60,-10,-450],[40,-14,-640] ] },
   ];
   let trialLevel = 0, builtLevel = -1;
   let course = null, COURSE_L = 1, NS = 0, samples = new Float32Array(3);
@@ -1715,7 +1754,7 @@
   // --- arrow rails, built from Orlando's Arrow.svg (viewBox 164.6 × 152.2): the triangle plus the accent stroke
   //     that runs parallel to its left edge. They lie flat just below the racing line, tip pointing down-course,
   //     and the right rail is mirrored so the accent stroke is always on the outside.
-  const ARROW_GAP = 10, RAIL_X = 19, RAIL_Y = 4.5, ARROW_LEN = 3.3; // lanes about 1.5× wider; perspective still pulls them together
+  const ARROW_GAP = 5.5, RAIL_X = 19, RAIL_Y = 4.5, ARROW_LEN = 3.3; // lanes about 1.5× wider; perspective still pulls them together
   function arrowGeometry(mirror){
     const s = ARROW_LEN / 152.2, cx = 88.3, cy = 76.1, m = mirror ? -1 : 1;
     const P = (x, y) => new THREE.Vector2((x - cx) * s * m, (cy - y) * s);
@@ -1731,7 +1770,7 @@
     g.addColorStop(0,'rgba(255,255,255,0.9)'); g.addColorStop(0.4,'rgba(255,255,255,0.3)'); g.addColorStop(1,'rgba(255,255,255,0)');
     x.fillStyle = g; x.fillRect(0,0,64,64); return new THREE.CanvasTexture(c);
   })();
-  const RAIL_MAX = 1000; // arrows per side, enough for the longest course
+  const RAIL_MAX = 1300; // arrows per side, enough for the longest course
   let railU = [], RN = 0;
   const arrowMat = new THREE.MeshBasicMaterial({ color:0xffffff, side:THREE.DoubleSide, transparent:true, blending:THREE.AdditiveBlending, depthWrite:false });
   const railL = new THREE.InstancedMesh(arrowGeometry(false), arrowMat, RAIL_MAX);
@@ -1804,6 +1843,7 @@
     if (builtLevel !== trialLevel) setLevel(trialLevel);
     waveBreak = 0; trial.killNote = 0;
     saucerTimer = TRIAL_LEVELS[trialLevel].hostiles ? 7 : Infinity; // level 2: the first saucer shows up a few seconds in
+    Object.assign(trial, { boost:1, boostGain:0, boostEmpty:0 });
     Object.assign(trial, { next:0, mustPass:false, goBack:false, left:TRIAL_START, lap:0, penalty:0, clean:0, missed:0,
       passNote:0, missNote:0, lastBonus:0, lastGate:0, shipU:0, shipIdx:0, offCourse:false });
     for (const g of gates){ g.state = 'ahead'; g.fade = 0; g.revealT = -1; g.grp.visible = false; g.grp.scale.setScalar(1); poseGate(g, 1, 0, 0); }
@@ -1828,7 +1868,8 @@
     trial.mustPass = false; trial.goBack = false;
     trial.next = i + 1;
     if (trial.next >= GATE_N){ finishTrial(); return; }
-    const bonus = g.len / PACE;
+    const bonus = g.len / ((TRIAL_LEVELS[trialLevel].cruise || CRUISE) * PACE_SLACK);
+    trial.boost = Math.min(1, trial.boost + BOOST_GATE); trial.boostGain = 0.6;
     trial.left = Math.min(TRIAL_CAP, trial.left + bonus); trial.lastBonus = bonus; trial.passNote = 1.6; trial.missNote = 0;
     timeBump = 0.5;
     sfxGate(false);
@@ -1882,6 +1923,8 @@
     if (trial.passNote > 0) trial.passNote -= dt;
     if (trial.missNote > 0) trial.missNote -= dt;
     if (trial.killNote > 0) trial.killNote -= dt;
+    if (trial.boostEmpty > 0) trial.boostEmpty -= dt;
+    if (trial.boostGain > 0) trial.boostGain -= dt;
     checkGates();
     if (mission !== 'flying') return;
     if (trial.left <= 0){ trial.left = 0; endMission('OUT OF TIME'); }
@@ -1889,7 +1932,7 @@
 
   // rails: the stretch from you to the next gate is lit, with light pulses chasing down-course;
   // the next couple of gaps glow faintly, the rest of the course is barely there. Amber while a must-pass is up.
-  function railPulse(u, t){ return Math.pow(Math.max(0, Math.sin(u*0.045 - t*7)), 10); }
+  function railPulse(u, t){ return Math.pow(Math.max(0, Math.sin(u*0.045 - t*12)), 10); } // pulses run ~270/s, ahead of you even on boost
   function updateTrialVisuals(rawDt, t){
     const next = Math.min(trial.next, GATE_N - 1), gU = gates[next].u, sU = trial.shipU;
     const base = (trial.mustPass || trial.goBack) ? AMBER : TEAL;
@@ -1965,6 +2008,7 @@
     else if (trial.goBack) { text = 'TURN AROUND · FLY BACK THROUGH GATE ' + n; tone = 'amber'; }
     else if (trial.missNote > 0) { text = '−' + MISS_PEN + ' SEC · GATE ' + n + ' IS A MUST-PASS'; tone = 'warn'; }
     else if (threats.ahead < 35) text = 'DODGE WITH WASD · OR FIRE';
+    else if (trial.boostEmpty > 0) { text = 'BOOST EMPTY · CLEAN GATES REFILL IT'; tone = 'amber'; }
     else if (saucerAlert > 0 && hostile) { text = 'HOSTILE AHEAD · SHOOT IT DOWN FOR +2 SEC'; tone = 'warn'; }
     else if (trial.offCourse) text = 'OFF COURSE · FOLLOW THE ARROWS';
     else { text = (gates[n-1].finish ? 'FINISH' : 'GATE ' + n + '/' + GATE_N) + ' · ' + steerHint(); steer = true; tone = trial.mustPass ? 'amber' : ''; }
@@ -2094,7 +2138,7 @@
   const MISSIONS = [
     { name:'FLIGHT CHECK', game:'trial', level:0, type:'TIME TRIAL · COURSE 1',
       obj:'FLY THROUGH ALL ' + GATE_N + ' GATES BEFORE THE CLOCK RUNS OUT',
-      tip:'FOLLOW THE ARROWS &nbsp;•&nbsp; CLEAN GATES ADD TIME &nbsp;•&nbsp; MISS ONE AND THE NEXT IS A MUST-PASS' },
+      tip:'FOLLOW THE ARROWS &nbsp;•&nbsp; BOOST (E) RUNS ON A METER, CLEAN GATES REFILL IT &nbsp;•&nbsp; MISS ONE AND THE NEXT IS A MUST-PASS' },
     { name:'HOSTILE RUN', game:'trial', level:1, type:'TIME TRIAL · COURSE 2',
       obj:'FINISH A NEW COURSE WITH HOSTILE SHIPS ON YOUR TAIL',
       tip:'SHOOT A SAUCER DOWN FOR +2 S &nbsp;•&nbsp; DODGE THEIR FIRE &nbsp;•&nbsp; PHASERS: SPACE' },
@@ -2303,21 +2347,28 @@
     right.set(Math.cos(ship.yaw), 0, -Math.sin(ship.yaw));
 
     // --- thrust / brake / drift (classic inertia: you keep sliding until you brake or thrust elsewhere)
-    if (keys.thrust) ship.vel.addScaledVector(fwd, THRUST_ACC*dt);
-    const sp = ship.vel.length();
+    // time trial: thrust is a boost that runs off the boost meter
+    const trialRace = gameMode === 'trial';
+    const boosting = keys.thrust && (!trialRace || trial.boost > 0);
+    if (trialRace && mission === 'flying'){
+      if (boosting) trial.boost = Math.max(0, trial.boost - BOOST_DRAIN*dt);
+      if (keys.thrust && trial.boost <= 0) trial.boostEmpty = 1.2;
+    }
+    if (boosting) ship.vel.addScaledVector(fwd, (trialRace ? BOOST_ACC : THRUST_ACC)*dt);
+    const sp = ship.vel.length(), maxSp = trialRace ? TRIAL_MAX : MAX_SPEED;
     if (keys.brake && sp > 0) ship.vel.multiplyScalar(Math.max(0, sp - BRAKE_DEC*dt) / sp);
     ship.vel.multiplyScalar(1 - DRIFT_DRAG*dt);
-    if (ship.vel.length() > MAX_SPEED) ship.vel.setLength(MAX_SPEED);
+    if (ship.vel.length() > maxSp) ship.vel.setLength(maxSp);
     if (gameMode === 'trial' && mission === 'flying'){ // cruise: keep moving without holding thrust; ease back down to cruise after a boost
-      const vf = ship.vel.dot(fwd);
-      if (!keys.brake && vf < CRUISE) ship.vel.addScaledVector(fwd, Math.min(CRUISE - vf, CRUISE_ACC*dt));
-      else if (!keys.thrust && vf > CRUISE) ship.vel.addScaledVector(fwd, -Math.min(vf - CRUISE, COAST_DEC*dt));
+      const vf = ship.vel.dot(fwd), cruise = TRIAL_LEVELS[trialLevel].cruise || CRUISE;
+      if (!keys.brake && vf < cruise) ship.vel.addScaledVector(fwd, Math.min(cruise - vf, CRUISE_ACC*dt));
+      else if (!boosting && vf > cruise) ship.vel.addScaledVector(fwd, -Math.min(vf - cruise, COAST_DEC*dt));
     }
     if (gameMode === 'trial'){ // racing grip: sideways slide bleeds off so the ship follows its nose through turns
       _a.copy(fwd).multiplyScalar(ship.vel.dot(fwd));
       ship.vel.lerp(_a, Math.min(1, TRIAL_GRIP*dt));
     }
-    thrustAmt += ((keys.thrust ? 1 : 0) - thrustAmt) * Math.min(1, 4*dt);
+    thrustAmt += ((boosting ? 1 : 0) - thrustAmt) * Math.min(1, (trialRace ? 6 : 4)*dt);
     brakeAmt  += ((keys.brake  ? 1 : 0) - brakeAmt)  * Math.min(1, 4*dt);
 
     // --- dodge: quick sideways and up/down slides with heavy damping (same feel as v2)
@@ -2335,7 +2386,10 @@
 
     // --- camera
     let shakeX = 0, shakeY = 0;
-    if (dt > 0){ shakeX = (Math.random()-0.5)*0.25*thrustAmt; shakeY = (Math.random()-0.5)*0.25*thrustAmt; }
+    if (dt > 0){
+      const rumble = 0.25*thrustAmt + (gameMode === 'trial' ? 0.08 * clamp(ship.vel.length() / TRIAL_MAX, 0, 1) : 0); // a faint hum at racing speed
+      shakeX = (Math.random()-0.5)*rumble; shakeY = (Math.random()-0.5)*rumble;
+    }
     if (flashTimer > 0){ flashTimer -= dt; shakeX += (Math.random()-0.5)*1.4; shakeY += (Math.random()-0.5)*1.4; }
     camera.position.copy(ship.pos);
     camera.position.y += Math.cos(camT*0.22)*0.8 + shakeY;
@@ -2343,13 +2397,14 @@
     camera.rotation.set(-ship.vy*0.004 + Math.sin(camT*0.09)*0.025*idleAmt,
       ship.yaw + (keys.rear ? Math.PI : 0) + Math.sin(camT*0.06)*0.09*idleAmt, // slow look-around behind overlays
       Math.sin(camT*0.18)*0.015 - ship.strafeV*0.008 - clamp(turnFeel, -2.5, 2.5)*0.05);
-    const fov = 58 + thrustAmt*8 - brakeAmt*3;
+    const fov = 58 + thrustAmt*(gameMode === 'trial' ? 9 : 8) - brakeAmt*3; // boost widens the view
     if (Math.abs(camera.fov - fov) > 0.01){ camera.fov = fov; camera.updateProjectionMatrix(); }
     camera.updateMatrixWorld();
     sky.position.copy(camera.position);
     sky.rotation.y += rawDt * 0.0035; // distant stars wheel very slowly, always
     updatePlanets(rawDt);
-    updateDust(camera.position, shipVel, clamp((shipVel.length() - 30) / 40, 0, 1) * (gameMode === 'trial' ? thrustAmt : 0.4 + 0.6*thrustAmt)); // time trial: streaks only on boost
+    updateDust(camera.position, shipVel, gameMode === 'trial' ? 0 : clamp((shipVel.length() - 30) / 40, 0, 1) * (0.4 + 0.6*thrustAmt)); // no streak lines in time trial
+    updateNearDust(camera.position);
 
     // --- rocks
     let best = null, bestDist = Infinity;
@@ -2479,12 +2534,23 @@
     if (banner > 0) banner -= dt;
     if (missionDoneT > 0){ missionDoneT -= dt; if (missionDoneT <= 0) finishAsteroids(); }
 
-    if (actx) updateEngine(thrustAmt, ship.vel.length() / MAX_SPEED);
+    if (actx) updateEngine(thrustAmt, ship.vel.length() / (gameMode === 'trial' ? TRIAL_MAX : MAX_SPEED));
     updateHud(dt, bestDist, turnFeel);
     drawRadar();
     renderer.render(scene, camera);
   }
 
+  // boost meter (time trial): 10 segments under VELOCITY; amber when low, a flash when gates/kills refill it
+  const boostEl = $('boost'), boostSegs = [];
+  for (let i=0;i<10;i++){ const d = document.createElement('i'); $('boost-bar').appendChild(d); boostSegs.push(d); }
+  let boostShown = -1;
+  function paintBoost(){
+    const n = Math.round(trial.boost * 10), cls = (n <= 2 ? ' low' : '') + (trial.boostGain > 0 ? ' gain' : '') + (thrustAmt > 0.5 ? ' live' : '');
+    const key = n + cls;
+    if (key === boostShown) return; boostShown = key;
+    boostSegs.forEach((d, i) => { d.className = i < n ? 'on' : ''; });
+    boostEl.className = 'abs' + cls;
+  }
   function updateHud(dt, lockDist, turnFeel){
     const trialOn = gameMode === 'trial';
     setMono(el.time, fmtTime(trialOn ? Math.max(0, trial.left) : waveTime));
@@ -2492,6 +2558,7 @@
     if (hudTick > 0.12){ hudTick = 0; jitterV = Math.round(Math.random()*2 - 1); jitterG = Math.round((Math.random()-0.5)*8); }
     const speed = Math.hypot(shipVel.x, shipVel.z);
     setMono(el.velocity, Math.max(0, Math.round(speed*1.2) + (speed > 1 ? jitterV : 0)));
+    if (trialOn) paintBoost();
     const left = rocksAlive();
     const hl = hitsLeft();
     el.dist.textContent = trialOn ? 'MISSION ' + (curM + 1) + ' · GATE ' + Math.min(trial.next + 1, GATE_N) + '/' + GATE_N + ' · LAP ' + fmtTime(trial.lap + trial.penalty)
