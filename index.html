@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Shuttlecraft Asteroid Sector</title>
+<meta name="claude:search" content="A first-person space flight game played through a sci-fi starship viewscreen HUD. A mission map leads from gate-course time trials into a 360-degree Asteroids-style shooter with hostile saucers, ratings and pilot ranks. Line-art rocks and planets in cyan on black; keyboard and mouse controls.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Michroma&family=Orbitron:wght@400;500;700;800&display=swap">
@@ -292,10 +293,6 @@
     letter-spacing:.08em; color:#fff; white-space:nowrap; text-box:trim-both cap alphabetic; }
   #map-sub b{ color:var(--cyan); font-weight:700; }
   #map-cards{ position:absolute; left:168px; top:410px; width:1584px; height:250px; display:flex; gap:24px; pointer-events:auto; }
-  /* the track line the missions sit on; the lit part grows with progress */
-  #map-track, #map-track i{ position:absolute; left:120px; top:125px; height:2px; background:#044760; }
-  #map-track{ width:1340px; }
-  #map-track i{ left:0; top:0; background:linear-gradient(90deg, var(--ice), var(--cyan)); box-shadow:0 0 8px var(--cyan); transition:width .6s ease; }
   .mcard{ position:relative; flex:0 0 244px; height:250px; border:1px solid #253b3d; border-radius:10px; background:rgba(0,8,13,.97);
     padding:26px 22px; display:flex; flex-direction:column; gap:14px; cursor:pointer; transition:border-color .25s, box-shadow .25s, transform .2s, opacity .25s; }
   .mcard:hover{ border-color:rgba(11,213,237,.7); transform:translateY(-3px); }
@@ -312,9 +309,16 @@
   .mcard.locked .state{ color:var(--ice); }
   .mcard.soon .name{ color:var(--ice); }
   @keyframes cardPulse{ 50%{ box-shadow:0 0 0 1px var(--cyan), 0 0 40px rgba(11,213,237,.6), inset 0 0 30px rgba(11,213,237,.25); } }
-  .star{ width:26px; height:26px; display:block; }
-  .star path{ fill:none; stroke:#2b6c78; stroke-width:1.6; }
-  .star.on path{ fill:var(--cyan); stroke:none; filter:drop-shadow(0 0 4px var(--cyan)); } /* filled stars: no outline */
+  /* rating marker: segmented ring (4 arcs, ice → cyan). Earned = ring lit + solid core, ring turns slowly;
+     not earned = the ring alone, dimmed */
+  .star{ width:30px; height:30px; display:block; overflow:visible; }
+  .star .ring{ fill:none; stroke:url(#mk-grad); stroke-width:3; stroke-dasharray:18.56 5; stroke-dashoffset:2.5;
+    opacity:.4; transform-box:fill-box; transform-origin:center; }
+  .star .core{ fill:var(--cyan); opacity:0; }
+  .star.on .ring{ opacity:1; filter:drop-shadow(0 0 3px rgba(11,213,237,.85)); animation:ringTurn 16s linear infinite; }
+  .star.on .core{ opacity:1; filter:drop-shadow(0 0 5px rgba(11,213,237,.9)); }
+  @keyframes ringTurn{ to{ transform:rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce){ .star.on .ring{ animation:none; } }
   #map-hint{ position:absolute; left:50%; top:900px; transform:translateX(-50%); font-family:var(--f-num); font-weight:500; font-size:13px;
     letter-spacing:.14em; color:var(--ice); opacity:.6; white-space:nowrap; }
   #map-reset{ position:absolute; right:84px; top:990px; font-family:var(--f-num); font-weight:500; font-size:11px; letter-spacing:.16em;
@@ -322,7 +326,7 @@
   #map-reset:hover{ opacity:.9; color:#ff9a97; }
   /* stars on the debrief (sit where the score number goes) */
   #ov-stars{ left:50%; top:150px; transform:translateX(-50%); display:flex; gap:18px; }
-  #ov-stars .star{ width:58px; height:58px; opacity:0; transform:scale(.4); transition:opacity .35s, transform .45s cubic-bezier(.3,1.6,.5,1); }
+  #ov-stars .star{ width:64px; height:64px; opacity:0; transform:scale(.4); transition:opacity .35s, transform .45s cubic-bezier(.3,1.6,.5,1); }
   #ov-stars .star.in{ opacity:1; transform:none; }
   /* secondary text link under the main button (MISSION MAP / ABORT) */
   #ov-link{ left:50%; top:752px; transform:translateX(-50%); font-family:var(--f-num); font-weight:700; font-size:16px; letter-spacing:.16em;
@@ -480,7 +484,7 @@
     <div class="ov" id="ov-map">
       <div id="map-title">SHUTTLECRAFT CERTIFICATION</div>
       <div id="map-sub"></div>
-      <div id="map-cards"><div id="map-track"><i></i></div></div>
+      <div id="map-cards"></div>
       <div id="map-hint">CLICK A MISSION TO SELECT &nbsp;•&nbsp; ENTER TO LAUNCH</div>
       <div id="map-reset">RESET PROGRESS</div>
     </div>
@@ -635,20 +639,16 @@
   const _rimFix = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0), Math.PI/2);
 
   // near stars: a volume of points around the ship that wraps as you move, so it's endless in every direction
-  const starDot = (() => {
-    const c = document.createElement('canvas'); c.width = c.height = 32;
-    const x = c.getContext('2d'), g = x.createRadialGradient(16,16,0,16,16,16);
-    g.addColorStop(0,'rgba(255,255,255,1)'); g.addColorStop(0.35,'rgba(200,245,255,0.8)'); g.addColorStop(1,'rgba(200,245,255,0)');
-    x.fillStyle = g; x.fillRect(0,0,32,32); return new THREE.CanvasTexture(c);
-  })();
   const DUST = 1500, BOX = { x:260, y:130, z:260 };
   const dustGeo = new THREE.BufferGeometry(), dustPos = new Float32Array(DUST*3);
   for (let i=0;i<DUST;i++){
     dustPos[i*3] = (Math.random()*2-1)*BOX.x; dustPos[i*3+1] = (Math.random()*2-1)*BOX.y; dustPos[i*3+2] = (Math.random()*2-1)*BOX.z;
   }
   dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos,3));
+  // crisp fixed-size points (2px): they still stream past for the sense of motion, but never swell into the big
+  // soft blurred balls the old size-with-distance glow sprites made up close (Orlando, 2026-12-14)
   const dust = new THREE.Points(dustGeo, new THREE.PointsMaterial({
-    map:starDot, color:0xdff8ff, size:0.9, sizeAttenuation:true, transparent:true, opacity:0.95,
+    color:0xdff8ff, size:2, sizeAttenuation:false, transparent:true, opacity:0.85,
     depthWrite:false, fog:false, blending:THREE.AdditiveBlending }));
   dust.frustumCulled = false; scene.add(dust);
   const streakPos = new Float32Array(DUST*6), streakGeo = new THREE.BufferGeometry();
@@ -2106,7 +2106,10 @@
     if (kind === 'trial'){ if (missed === 0 && hitsTaken <= 1) return 3; if (missed <= 2 && hitsTaken <= 3) return 2; return 1; }
     if (hitsTaken <= 1) return 3; if (hitsTaken <= 3) return 2; return 1;
   }
-  const STAR_SVG = '<svg class="star" viewBox="0 0 24 24"><path d="M12 2.6l2.8 6.1 6.6.7-4.9 4.5 1.4 6.5L12 17.1l-5.9 3.3 1.4-6.5-4.9-4.5 6.6-.7z"/></svg>';
+  // rating marker (from Orlando's reference): a segmented ring, ice → cyan; earned = ring lit + solid core
+  const STAR_SVG = '<svg class="star" viewBox="0 0 40 40"><defs><linearGradient id="mk-grad" x1="0" y1="0" x2="1" y2="1">'
+    + '<stop offset="0" stop-color="#d1faff"/><stop offset="1" stop-color="#0bd5ed"/></linearGradient></defs>'
+    + '<circle class="ring" cx="20" cy="20" r="15"/><circle class="core" cx="20" cy="20" r="7.5"/></svg>';
   let starTimers = [];
   function showStars(n){
     for (const t of starTimers) clearTimeout(t); starTimers = [];
@@ -2154,7 +2157,6 @@
       cards.appendChild(c);
     });
     const done = prog.stars.filter(Boolean).length;
-    $('map-track').firstElementChild.style.width = (Math.max(0, Math.min(prog.unlocked, PLAYABLE) - 1) * 268) + 'px';
     $('map-sub').innerHTML = '<b>' + totalStars() + '</b> / ' + PLAYABLE * 3 + ' STARS &nbsp;•&nbsp; <b>' + done + '</b> OF ' + PLAYABLE + ' MISSIONS COMPLETE';
   }
   function showMap(){

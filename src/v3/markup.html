@@ -1,4 +1,5 @@
 <title>Shuttlecraft Asteroid Sector</title>
+<meta name="claude:search" content="A first-person space flight game played through a sci-fi starship viewscreen HUD. A mission map leads from gate-course time trials into a 360-degree Asteroids-style shooter with hostile saucers, ratings and pilot ranks. Line-art rocks and planets in cyan on black; keyboard and mouse controls.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Michroma&family=Orbitron:wght@400;500;700;800&display=swap">
@@ -287,10 +288,6 @@
     letter-spacing:.08em; color:#fff; white-space:nowrap; text-box:trim-both cap alphabetic; }
   #map-sub b{ color:var(--cyan); font-weight:700; }
   #map-cards{ position:absolute; left:168px; top:410px; width:1584px; height:250px; display:flex; gap:24px; pointer-events:auto; }
-  /* the track line the missions sit on; the lit part grows with progress */
-  #map-track, #map-track i{ position:absolute; left:120px; top:125px; height:2px; background:#044760; }
-  #map-track{ width:1340px; }
-  #map-track i{ left:0; top:0; background:linear-gradient(90deg, var(--ice), var(--cyan)); box-shadow:0 0 8px var(--cyan); transition:width .6s ease; }
   .mcard{ position:relative; flex:0 0 244px; height:250px; border:1px solid #253b3d; border-radius:10px; background:rgba(0,8,13,.97);
     padding:26px 22px; display:flex; flex-direction:column; gap:14px; cursor:pointer; transition:border-color .25s, box-shadow .25s, transform .2s, opacity .25s; }
   .mcard:hover{ border-color:rgba(11,213,237,.7); transform:translateY(-3px); }
@@ -307,9 +304,16 @@
   .mcard.locked .state{ color:var(--ice); }
   .mcard.soon .name{ color:var(--ice); }
   @keyframes cardPulse{ 50%{ box-shadow:0 0 0 1px var(--cyan), 0 0 40px rgba(11,213,237,.6), inset 0 0 30px rgba(11,213,237,.25); } }
-  .star{ width:26px; height:26px; display:block; }
-  .star path{ fill:none; stroke:#2b6c78; stroke-width:1.6; }
-  .star.on path{ fill:var(--cyan); stroke:none; filter:drop-shadow(0 0 4px var(--cyan)); } /* filled stars: no outline */
+  /* rating marker: segmented ring (4 arcs, ice → cyan). Earned = ring lit + solid core, ring turns slowly;
+     not earned = the ring alone, dimmed */
+  .star{ width:30px; height:30px; display:block; overflow:visible; }
+  .star .ring{ fill:none; stroke:url(#mk-grad); stroke-width:3; stroke-dasharray:18.56 5; stroke-dashoffset:2.5;
+    opacity:.4; transform-box:fill-box; transform-origin:center; }
+  .star .core{ fill:var(--cyan); opacity:0; }
+  .star.on .ring{ opacity:1; filter:drop-shadow(0 0 3px rgba(11,213,237,.85)); animation:ringTurn 16s linear infinite; }
+  .star.on .core{ opacity:1; filter:drop-shadow(0 0 5px rgba(11,213,237,.9)); }
+  @keyframes ringTurn{ to{ transform:rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce){ .star.on .ring{ animation:none; } }
   #map-hint{ position:absolute; left:50%; top:900px; transform:translateX(-50%); font-family:var(--f-num); font-weight:500; font-size:13px;
     letter-spacing:.14em; color:var(--ice); opacity:.6; white-space:nowrap; }
   #map-reset{ position:absolute; right:84px; top:990px; font-family:var(--f-num); font-weight:500; font-size:11px; letter-spacing:.16em;
@@ -317,7 +321,7 @@
   #map-reset:hover{ opacity:.9; color:#ff9a97; }
   /* stars on the debrief (sit where the score number goes) */
   #ov-stars{ left:50%; top:150px; transform:translateX(-50%); display:flex; gap:18px; }
-  #ov-stars .star{ width:58px; height:58px; opacity:0; transform:scale(.4); transition:opacity .35s, transform .45s cubic-bezier(.3,1.6,.5,1); }
+  #ov-stars .star{ width:64px; height:64px; opacity:0; transform:scale(.4); transition:opacity .35s, transform .45s cubic-bezier(.3,1.6,.5,1); }
   #ov-stars .star.in{ opacity:1; transform:none; }
   /* secondary text link under the main button (MISSION MAP / ABORT) */
   #ov-link{ left:50%; top:752px; transform:translateX(-50%); font-family:var(--f-num); font-weight:700; font-size:16px; letter-spacing:.16em;
@@ -425,7 +429,7 @@
     <div class="ov" id="ov-map">
       <div id="map-title">SHUTTLECRAFT CERTIFICATION</div>
       <div id="map-sub"></div>
-      <div id="map-cards"><div id="map-track"><i></i></div></div>
+      <div id="map-cards"></div>
       <div id="map-hint">CLICK A MISSION TO SELECT &nbsp;•&nbsp; ENTER TO LAUNCH</div>
       <div id="map-reset">RESET PROGRESS</div>
     </div>

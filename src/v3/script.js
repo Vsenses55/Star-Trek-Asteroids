@@ -133,20 +133,16 @@
   const _rimFix = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0), Math.PI/2);
 
   // near stars: a volume of points around the ship that wraps as you move, so it's endless in every direction
-  const starDot = (() => {
-    const c = document.createElement('canvas'); c.width = c.height = 32;
-    const x = c.getContext('2d'), g = x.createRadialGradient(16,16,0,16,16,16);
-    g.addColorStop(0,'rgba(255,255,255,1)'); g.addColorStop(0.35,'rgba(200,245,255,0.8)'); g.addColorStop(1,'rgba(200,245,255,0)');
-    x.fillStyle = g; x.fillRect(0,0,32,32); return new THREE.CanvasTexture(c);
-  })();
   const DUST = 1500, BOX = { x:260, y:130, z:260 };
   const dustGeo = new THREE.BufferGeometry(), dustPos = new Float32Array(DUST*3);
   for (let i=0;i<DUST;i++){
     dustPos[i*3] = (Math.random()*2-1)*BOX.x; dustPos[i*3+1] = (Math.random()*2-1)*BOX.y; dustPos[i*3+2] = (Math.random()*2-1)*BOX.z;
   }
   dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos,3));
+  // crisp fixed-size points (2px): they still stream past for the sense of motion, but never swell into the big
+  // soft blurred balls the old size-with-distance glow sprites made up close (Orlando, 2026-12-14)
   const dust = new THREE.Points(dustGeo, new THREE.PointsMaterial({
-    map:starDot, color:0xdff8ff, size:0.9, sizeAttenuation:true, transparent:true, opacity:0.95,
+    color:0xdff8ff, size:2, sizeAttenuation:false, transparent:true, opacity:0.85,
     depthWrite:false, fog:false, blending:THREE.AdditiveBlending }));
   dust.frustumCulled = false; scene.add(dust);
   const streakPos = new Float32Array(DUST*6), streakGeo = new THREE.BufferGeometry();
@@ -1604,7 +1600,10 @@
     if (kind === 'trial'){ if (missed === 0 && hitsTaken <= 1) return 3; if (missed <= 2 && hitsTaken <= 3) return 2; return 1; }
     if (hitsTaken <= 1) return 3; if (hitsTaken <= 3) return 2; return 1;
   }
-  const STAR_SVG = '<svg class="star" viewBox="0 0 24 24"><path d="M12 2.6l2.8 6.1 6.6.7-4.9 4.5 1.4 6.5L12 17.1l-5.9 3.3 1.4-6.5-4.9-4.5 6.6-.7z"/></svg>';
+  // rating marker (from Orlando's reference): a segmented ring, ice → cyan; earned = ring lit + solid core
+  const STAR_SVG = '<svg class="star" viewBox="0 0 40 40"><defs><linearGradient id="mk-grad" x1="0" y1="0" x2="1" y2="1">'
+    + '<stop offset="0" stop-color="#d1faff"/><stop offset="1" stop-color="#0bd5ed"/></linearGradient></defs>'
+    + '<circle class="ring" cx="20" cy="20" r="15"/><circle class="core" cx="20" cy="20" r="7.5"/></svg>';
   let starTimers = [];
   function showStars(n){
     for (const t of starTimers) clearTimeout(t); starTimers = [];
@@ -1652,7 +1651,6 @@
       cards.appendChild(c);
     });
     const done = prog.stars.filter(Boolean).length;
-    $('map-track').firstElementChild.style.width = (Math.max(0, Math.min(prog.unlocked, PLAYABLE) - 1) * 268) + 'px';
     $('map-sub').innerHTML = '<b>' + totalStars() + '</b> / ' + PLAYABLE * 3 + ' STARS &nbsp;•&nbsp; <b>' + done + '</b> OF ' + PLAYABLE + ' MISSIONS COMPLETE';
   }
   function showMap(){
