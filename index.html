@@ -330,9 +330,26 @@
     color:var(--ice); opacity:.45; cursor:pointer; pointer-events:auto; white-space:nowrap; }
   #map-reset:hover{ opacity:.9; color:#ff9a97; }
   /* stars on the debrief (sit where the score number goes) */
-  #ov-stars{ left:50%; top:150px; transform:translateX(-50%); display:flex; gap:18px; }
-  #ov-stars .star{ width:64px; height:64px; opacity:0; transform:scale(.4); transition:opacity .35s, transform .45s cubic-bezier(.3,1.6,.5,1); }
-  #ov-stars .star.in{ opacity:1; transform:none; }
+  /* mission panel (briefing / debrief / failed): framed like the key bar; MISSION N: + name | three rating markers */
+  #ov-panel{ left:50%; top:96px; transform:translateX(-50%); display:flex; align-items:center; gap:44px; padding:22px 48px;
+    border:1px solid #253b3d; border-radius:8px; background:rgba(0,8,13,.55);
+    box-shadow:inset 4px 0 0 #0bd5ed, inset -4px 0 0 #0bd5ed; }
+  #ov-panel .pt{ display:flex; flex-direction:column; align-items:center; gap:12px; min-width:250px; }
+  #ov-panel .pt i{ font-style:normal; font-family:var(--f-num); font-weight:500; font-size:16px; letter-spacing:.04em; color:var(--cyan);
+    line-height:1; text-box:trim-both cap alphabetic; }
+  #ov-panel .pt b{ font-family:var(--f-num); font-weight:800; font-size:30px; letter-spacing:.02em; color:#fff; line-height:1; text-box:trim-both cap alphabetic; }
+  #ov-panel .pdiv{ width:1px; height:64px; background:#253b3d; }
+  #ov-panel .pm{ display:flex; gap:16px; }
+  /* detailed marker: dark well with a faint cyan inner edge, a ring split into 4 arcs (ice → cyan) with a soft glow;
+     earned = glowing cyan core. Same ring for earned and not earned, as in the reference. */
+  .pmark{ width:52px; height:52px; display:block; overflow:visible; opacity:0; transform:scale(.5);
+    transition:opacity .35s, transform .45s cubic-bezier(.3,1.6,.5,1); }
+  .pmark.in{ opacity:1; transform:none; }
+  .pmark .ring{ fill:none; stroke-width:1.8; stroke-linecap:round; stroke-dasharray:26.85 3; stroke-dashoffset:-12;
+    filter:drop-shadow(0 0 2.5px rgba(11,213,237,.9)) drop-shadow(0 0 7px rgba(11,213,237,.35)); }
+  .pmark .core{ fill:#2fd3ea; opacity:0; transition:opacity .3s .15s; }
+  .pmark.on.in .core{ opacity:1; filter:drop-shadow(0 0 4px rgba(11,213,237,.95)) drop-shadow(0 0 10px rgba(11,213,237,.5)); }
+  @media (prefers-reduced-motion: reduce){ .pmark{ transition:none; } }
   /* secondary text link under the main button (MISSION MAP / ABORT) */
   #ov-link{ left:50%; top:752px; transform:translateX(-50%); font-family:var(--f-num); font-weight:700; font-size:16px; letter-spacing:.16em;
     color:rgba(11,213,237,.6); cursor:pointer; padding:10px 18px; transition:color .2s, text-shadow .2s; }
@@ -480,7 +497,7 @@
   </div>
   <div id="engage" role="button" aria-label="Start game">
     <div class="ov" id="ov-score-lbl">SCORE</div>
-    <div class="ov" id="ov-stars" hidden></div>
+    <div class="ov" id="ov-panel" hidden><div class="pt"><i id="ovp-lbl"></i><b id="ovp-name"></b></div><span class="pdiv"></span><div class="pm" id="ovp-marks"></div></div>
     <div class="ov num trim" id="ov-score">0</div>
     <div class="ov cyan" id="ov-title">ROUND ONE</div>
     <div class="ov" id="ov-sub"><div class="l1">THE ASTEROIDS ARE COMING FOR YOU</div><div class="l2">CLEAR THEM BEFORE THE CLOCK RUNS OUT &nbsp;•&nbsp; EACH ROUND GETS HARDER</div></div>
@@ -1050,7 +1067,7 @@
   const engageEl = $('engage');
   let engageHideT = 0;
   const ov = { scoreLbl:$('ov-score-lbl'), score:$('ov-score'), title:$('ov-title'), sub:$('ov-sub'), btn:$('ov-btn-txt'), mode:$('ov-mode'),
-    keys:$('ov-keys'), link:$('ov-link'), stars:$('ov-stars'), btnEl:$('ov-btn') };
+    keys:$('ov-keys'), link:$('ov-link'), btnEl:$('ov-btn'), panel:$('ov-panel'), pLbl:$('ovp-lbl'), pName:$('ovp-name'), pMarks:$('ovp-marks') };
   // mode picker: click a mode (doesn't start the game) or press T
   ov.mode.addEventListener('pointerdown', e => {
     e.stopPropagation();
@@ -1116,13 +1133,13 @@
   }
   function showOverlay(o){
     const showScore = o.score != null || o.scoreText != null;
-    ov.scoreLbl.hidden = !(showScore || o.scoreLabel || o.stars != null);
+    ov.scoreLbl.hidden = !(showScore || o.scoreLabel);
     ov.score.hidden = !showScore;
     engageEl.classList.toggle('map', !!o.map);
     engageEl.classList.toggle('debrief', !!o.debrief);
     ov.keys.hidden = o.keys === false;
     ov.link.hidden = !o.link; if (o.link) ov.link.textContent = o.link;
-    showStars(o.stars);
+    showPanel(o.panel);
     ov.scoreLbl.textContent = o.scoreLabel || 'SCORE';
     if (showScore) setMono(ov.score, o.scoreText != null ? o.scoreText : o.score.toLocaleString(), true);
     ov.mode.hidden = !o.modes; paintModes();
@@ -1439,7 +1456,7 @@
     let l2;
     if (gameMode === 'trial') l2 = 'GATE ' + Math.min(trial.next + 1, GATE_N) + ' OF ' + GATE_N + ' &nbsp;•&nbsp; ' + trial.clean + ' CLEAN';
     else { const hl = hitsLeft(); l2 = hl + (hl === 1 ? ' HIT' : ' HITS') + ' LEFT TO CLEAR' + (wavesCleared > 0 ? ' &nbsp;•&nbsp; ' + wavesCleared + (wavesCleared === 1 ? ' ROUND' : ' ROUNDS') + ' CLEARED' : ''); }
-    showOverlay({ scoreLabel:missionLabel(curM), title:'MISSION FAILED', red:true, line1:reason, line2:l2, button:'TRY AGAIN', link:'MISSION MAP', keys:false, debrief:true });
+    showOverlay({ panel:{ i:curM, stars:prog.stars[curM] || 0 }, title:'MISSION FAILED', red:true, line1:reason, line2:l2, button:'TRY AGAIN', link:'MISSION MAP', keys:false, debrief:true });
   }
 
   function resetMission(){
@@ -1492,7 +1509,6 @@
   const TRIAL_START = 15, TRIAL_CAP = 40, PACE = 46, MISS_PEN = 3, TRIAL_GRIP = 2.2;
   const RIDE_H = 5;       // you start (and the hints steer you) this far above the racing line: clear of the arrows, near gate centre
   const CRUISE = 45, CRUISE_ACC = 30, COAST_DEC = 8; // time trial: the ship cruises on its own; thrust boosts above it, brake slows below it
-  // (a course can set its own cruise speed; course 2 runs at 55 — still below boost speed, so no streak lines)
   const ZERO = new THREE.Vector3(), _zAxis = new THREE.Vector3(0,0,1), _t1 = new THREE.Vector3(), _t2 = new THREE.Vector3();
   const _cTan = new THREE.Vector3(), _cRight = new THREE.Vector3(), _cUp = new THREE.Vector3(), _col = new THREE.Color();
   const trialGroup = new THREE.Group(); scene.add(trialGroup);
@@ -1505,11 +1521,10 @@
       [0,0,0],[0,0,-180],[60,6,-380],[220,14,-520],[420,8,-540],[580,-6,-420],[640,-18,-220],[560,-10,-20],
       [380,6,80],[200,20,40],[60,12,180],[-60,-4,360],[-260,-16,420],[-440,-8,300],[-500,8,80],[-420,18,-120],
       [-260,6,-200],[-180,0,-320] ] },
-    { name:'COURSE 2', seed:4242, hostiles:true, cruise:55, pts:[
-      // long sweeping left → climb to a crest → steep dive into a low run → long sweeping right → a short climb → dip to the finish
-      [0,0,0],[0,2,-170],[-60,8,-350],[-200,12,-480],[-380,10,-540],[-560,4,-480],
-      [-680,14,-330],[-720,26,-150],[-700,31,40],[-620,8,200],[-500,-24,320],[-340,-28,380],
-      [-160,-18,380],[0,-4,320],[120,8,200],[180,18,40],[180,22,-140],[120,8,-300],[60,-10,-450],[40,-14,-640] ] },
+    { name:'COURSE 2', seed:4242, hostiles:true, pts:[  // breaks left, big sweeping loop, then a climbing run back across the top
+      [0,0,0],[0,4,-170],[-70,14,-340],[-240,22,-430],[-430,12,-380],[-540,-6,-220],[-560,-20,-20],[-480,-14,170],
+      [-320,0,280],[-140,14,300],[20,22,230],[180,10,140],[300,-8,10],[320,-20,-180],[220,-10,-340],[60,6,-470],
+      [-80,16,-600],[-200,4,-720] ] },
   ];
   let trialLevel = 0, builtLevel = -1;
   let course = null, COURSE_L = 1, NS = 0, samples = new Float32Array(3);
@@ -2124,14 +2139,28 @@
       + '<circle class="ring" cx="20" cy="20" r="' + (mini ? 17 : 15) + '" stroke="url(#' + id + ')"/>'
       + '<circle class="core" cx="20" cy="20" r="' + (mini ? 8 : 5.5) + '"/></svg>';
   }
+  // mission panel at the top of the briefing / debrief screens (Orlando's reference): a framed bar in the key-bar style,
+  // MISSION N: + name on the left, divider, three detailed rating markers on the right
+  function panelMarker(on){
+    const id = 'pmk' + (++mkN);
+    return '<svg class="pmark' + (on ? ' on' : '') + '" viewBox="0 0 48 48"><defs>'
+      + '<linearGradient id="' + id + 'r" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e6fdff"/><stop offset=".55" stop-color="#7fe6f2"/><stop offset="1" stop-color="#0bd5ed"/></linearGradient>'
+      + '<radialGradient id="' + id + 'f"><stop offset="0" stop-color="#000"/><stop offset=".62" stop-color="#000"/><stop offset="1" stop-color="#0bd5ed" stop-opacity=".32"/></radialGradient>'
+      + '</defs><circle class="well" cx="24" cy="24" r="17.5" fill="url(#' + id + 'f)"/>'
+      + '<circle class="ring" cx="24" cy="24" r="19" stroke="url(#' + id + 'r)"/>'
+      + '<circle class="core" cx="24" cy="24" r="7"/></svg>';
+  }
   let starTimers = [];
-  function showStars(n){
+  function showPanel(p){
     for (const t of starTimers) clearTimeout(t); starTimers = [];
-    ov.stars.hidden = n == null; if (n == null) return;
-    ov.stars.innerHTML = [0,1,2].map(s => markerSVG(s < n, false)).join('');
-    const els = ov.stars.querySelectorAll('.star');
-    els.forEach((e, i) => {
-      starTimers.push(setTimeout(() => { e.classList.add('in'); if (i < n) sfxStar(i); }, 450 + i * 320)); });
+    ov.panel.hidden = !p; if (!p) return;
+    ov.pLbl.textContent = 'MISSION ' + (p.i + 1) + ':';
+    ov.pName.textContent = MISSIONS[p.i].name;
+    ov.pMarks.innerHTML = [0,1,2].map(s => panelMarker(s < p.stars)).join('');
+    const els = ov.pMarks.querySelectorAll('.pmark');
+    if (!p.anim){ els.forEach(e => e.classList.add('in')); return; }
+    // debrief: markers arrive one by one, the earned ones light up with a chime
+    els.forEach((e, k) => starTimers.push(setTimeout(() => { e.classList.add('in'); if (k < p.stars) sfxStar(k); }, 450 + k * 320)));
   }
   function sfxStar(i){
     const ac = audio(); if (!ac) return;
@@ -2185,7 +2214,7 @@
     if (curM !== i || mission !== 'ready') loadMission(i);
     const M = MISSIONS[i];
     paintKeys(M);
-    showOverlay({ scoreLabel:'MISSION ' + pad2(i + 1) + ' OF ' + pad2(PLAYABLE), title:M.name, line1:M.obj, line2:M.tip,
+    showOverlay({ panel:{ i, stars:prog.stars[i] || 0 }, title:M.name, line1:M.obj, line2:M.tip,
       button:'ENGAGE', link:'MISSION MAP' });
   }
   function missionComplete(r){
@@ -2201,7 +2230,7 @@
     selM = next >= 0 ? next : i;
     let l2 = promoted ? 'PROMOTED TO ' + rank : r.note ? r.note : '';
     if (!promoted) l2 += (l2 ? ' &nbsp;•&nbsp; ' : '') + (next >= 0 ? 'NEXT: ' + MISSIONS[next].name : 'ALL MISSIONS COMPLETE &nbsp;•&nbsp; NEW GAME COMING SOON');
-    showOverlay({ scoreLabel:missionLabel(i), stars:r.stars, title:'MISSION COMPLETE', line1:r.line1, line2:l2, white2:promoted,
+    showOverlay({ panel:{ i, stars:r.stars, anim:true }, title:'MISSION COMPLETE', line1:r.line1, line2:l2, white2:promoted,
       button: next >= 0 ? 'NEXT MISSION' : 'MISSION MAP', link: next >= 0 ? 'MISSION MAP' : 'REPLAY MISSION', keys:false, debrief:true });
   }
   function finishAsteroids(){
@@ -2280,9 +2309,9 @@
     ship.vel.multiplyScalar(1 - DRIFT_DRAG*dt);
     if (ship.vel.length() > MAX_SPEED) ship.vel.setLength(MAX_SPEED);
     if (gameMode === 'trial' && mission === 'flying'){ // cruise: keep moving without holding thrust; ease back down to cruise after a boost
-      const vf = ship.vel.dot(fwd), cruise = TRIAL_LEVELS[trialLevel].cruise || CRUISE;
-      if (!keys.brake && vf < cruise) ship.vel.addScaledVector(fwd, Math.min(cruise - vf, CRUISE_ACC*dt));
-      else if (!keys.thrust && vf > cruise) ship.vel.addScaledVector(fwd, -Math.min(vf - cruise, COAST_DEC*dt));
+      const vf = ship.vel.dot(fwd);
+      if (!keys.brake && vf < CRUISE) ship.vel.addScaledVector(fwd, Math.min(CRUISE - vf, CRUISE_ACC*dt));
+      else if (!keys.thrust && vf > CRUISE) ship.vel.addScaledVector(fwd, -Math.min(vf - CRUISE, COAST_DEC*dt));
     }
     if (gameMode === 'trial'){ // racing grip: sideways slide bleeds off so the ship follows its nose through turns
       _a.copy(fwd).multiplyScalar(ship.vel.dot(fwd));
