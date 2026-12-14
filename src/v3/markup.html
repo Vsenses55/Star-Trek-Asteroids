@@ -294,8 +294,10 @@
   .mcard .num{ font-family:var(--f-num); font-weight:700; font-size:15px; letter-spacing:.18em; color:var(--cyan); background:none; filter:none; -webkit-text-fill-color:currentColor; }
   .mcard .name{ font-family:var(--f-ext); font-weight:var(--ext-w); font-size:27px; line-height:1.05; letter-spacing:-0.03em; color:#fff; min-height:58px; }
   .mcard .type{ font-family:var(--f-num); font-weight:500; font-size:12px; letter-spacing:.1em; white-space:nowrap; color:var(--ice); opacity:.7; }
-  .mcard .stars{ display:flex; gap:8px; margin-top:auto; }
-  .mcard .state{ position:absolute; right:22px; bottom:30px; font-family:var(--f-num); font-weight:800; font-size:11px; letter-spacing:.16em; color:var(--cyan); }
+  /* bottom row: rating markers and the state word share one centre line */
+  .mcard .foot{ margin-top:auto; display:flex; align-items:center; justify-content:space-between; min-height:22px; }
+  .mcard .stars{ display:flex; align-items:center; gap:10px; }
+  .mcard .state{ font-family:var(--f-num); font-weight:800; font-size:11px; letter-spacing:.16em; color:var(--cyan); line-height:1; text-box:trim-both cap alphabetic; }
   .mcard.done{ border-color:rgba(11,213,237,.45); }
   .mcard.sel{ border-color:var(--cyan); box-shadow:0 0 0 1px var(--cyan), 0 0 26px rgba(11,213,237,.45), inset 0 0 24px rgba(11,213,237,.18);
     animation:cardPulse 2.6s ease-in-out infinite; }
@@ -304,14 +306,17 @@
   .mcard.locked .state{ color:var(--ice); }
   .mcard.soon .name{ color:var(--ice); }
   @keyframes cardPulse{ 50%{ box-shadow:0 0 0 1px var(--cyan), 0 0 40px rgba(11,213,237,.6), inset 0 0 30px rgba(11,213,237,.25); } }
-  /* rating marker: segmented ring (4 arcs, ice → cyan). Earned = ring lit + solid core, ring turns slowly;
-     not earned = the ring alone, dimmed */
+  /* rating markers. Debrief (.star): ring split into 4 arcs, ice → cyan; earned = lit ring (turning slowly) + solid
+     core, not earned = the ring dimmed. Mission cards (.star.mini): thin solid ring; earned = solid core inside. */
   .star{ width:30px; height:30px; display:block; overflow:visible; }
-  .star .ring{ fill:none; stroke:url(#mk-grad); stroke-width:3; stroke-dasharray:18.56 5; stroke-dashoffset:2.5;
+  .star .ring{ fill:none; stroke-width:2; stroke-dasharray:18.56 5; stroke-dashoffset:2.5;
     opacity:.4; transform-box:fill-box; transform-origin:center; }
   .star .core{ fill:var(--cyan); opacity:0; }
   .star.on .ring{ opacity:1; filter:drop-shadow(0 0 3px rgba(11,213,237,.85)); animation:ringTurn 16s linear infinite; }
   .star.on .core{ opacity:1; filter:drop-shadow(0 0 5px rgba(11,213,237,.9)); }
+  .star.mini{ width:22px; height:22px; }
+  .star.mini .ring{ stroke-width:2; stroke-dasharray:none; opacity:.45; }
+  .star.mini.on .ring{ opacity:1; animation:none; filter:drop-shadow(0 0 2px rgba(11,213,237,.7)); }
   @keyframes ringTurn{ to{ transform:rotate(360deg); } }
   @media (prefers-reduced-motion: reduce){ .star.on .ring{ animation:none; } }
   #map-hint{ position:absolute; left:50%; top:900px; transform:translateX(-50%); font-family:var(--f-num); font-weight:500; font-size:13px;

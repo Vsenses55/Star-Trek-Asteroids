@@ -1600,17 +1600,24 @@
     if (kind === 'trial'){ if (missed === 0 && hitsTaken <= 1) return 3; if (missed <= 2 && hitsTaken <= 3) return 2; return 1; }
     if (hitsTaken <= 1) return 3; if (hitsTaken <= 3) return 2; return 1;
   }
-  // rating marker (from Orlando's reference): a segmented ring, ice → cyan; earned = ring lit + solid core
-  const STAR_SVG = '<svg class="star" viewBox="0 0 40 40"><defs><linearGradient id="mk-grad" x1="0" y1="0" x2="1" y2="1">'
-    + '<stop offset="0" stop-color="#d1faff"/><stop offset="1" stop-color="#0bd5ed"/></linearGradient></defs>'
-    + '<circle class="ring" cx="20" cy="20" r="15"/><circle class="core" cx="20" cy="20" r="7.5"/></svg>';
+  // rating markers (from Orlando's reference). Debrief: a ring split into 4 arcs, ice → cyan, earned = lit + solid core.
+  // Mission cards: a thin solid ring, earned = solid core inside. Each SVG gets its own gradient id: a shared id breaks
+  // when the first copy sits in a hidden element (the browser then paints those rings with no stroke at all).
+  let mkN = 0;
+  function markerSVG(on, mini){
+    const id = 'mkg' + (++mkN);
+    return '<svg class="star' + (mini ? ' mini' : '') + (on ? ' on' : '') + '" viewBox="0 0 40 40"><defs><linearGradient id="' + id + '" x1="0" y1="0" x2="1" y2="1">'
+      + '<stop offset="0" stop-color="#d1faff"/><stop offset="1" stop-color="#0bd5ed"/></linearGradient></defs>'
+      + '<circle class="ring" cx="20" cy="20" r="' + (mini ? 17 : 15) + '" stroke="url(#' + id + ')"/>'
+      + '<circle class="core" cx="20" cy="20" r="' + (mini ? 8 : 5.5) + '"/></svg>';
+  }
   let starTimers = [];
   function showStars(n){
     for (const t of starTimers) clearTimeout(t); starTimers = [];
     ov.stars.hidden = n == null; if (n == null) return;
-    ov.stars.innerHTML = STAR_SVG.repeat(3);
+    ov.stars.innerHTML = [0,1,2].map(s => markerSVG(s < n, false)).join('');
     const els = ov.stars.querySelectorAll('.star');
-    els.forEach((e, i) => { if (i < n) e.classList.add('on');
+    els.forEach((e, i) => {
       starTimers.push(setTimeout(() => { e.classList.add('in'); if (i < n) sfxStar(i); }, 450 + i * 320)); });
   }
   function sfxStar(i){
@@ -1641,9 +1648,9 @@
       const c = document.createElement('div');
       c.className = 'mcard' + (locked ? ' locked' : '') + (done ? ' done' : '') + (M.soon ? ' soon' : '') + (i === selM && !locked ? ' sel' : '');
       c.innerHTML = '<div class="num">' + (M.soon ? 'NEXT' : 'MISSION ' + pad2(i + 1)) + '</div>'
-        + '<div class="state">' + (M.soon ? 'SOON' : locked ? 'LOCKED' : done ? 'COMPLETE' : 'READY') + '</div>'
         + '<div class="name">' + M.name + '</div><div class="type">' + M.type + '</div>'
-        + (M.soon ? '' : '<div class="stars">' + [0,1,2].map(s => STAR_SVG.replace('class="star"', 'class="star' + (s < (prog.stars[i] || 0) ? ' on' : '') + '"')).join('') + '</div>');
+        + '<div class="foot"><div class="stars">' + (M.soon ? '' : [0,1,2].map(s => markerSVG(s < (prog.stars[i] || 0), true)).join('')) + '</div>'
+        + '<div class="state">' + (M.soon ? 'SOON' : locked ? 'LOCKED' : done ? 'COMPLETE' : 'READY') + '</div></div>';
       if (!locked){
         c.addEventListener('pointerdown', e => { e.stopPropagation(); if (selM !== i){ selM = i; loadMission(i); renderMap(); ov.btn.textContent = btnLabel(); } });
         c.addEventListener('dblclick', e => { e.stopPropagation(); showBrief(i); });
