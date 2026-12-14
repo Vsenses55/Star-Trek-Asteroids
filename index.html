@@ -1492,6 +1492,7 @@
   const TRIAL_START = 15, TRIAL_CAP = 40, PACE = 46, MISS_PEN = 3, TRIAL_GRIP = 2.2;
   const RIDE_H = 5;       // you start (and the hints steer you) this far above the racing line: clear of the arrows, near gate centre
   const CRUISE = 45, CRUISE_ACC = 30, COAST_DEC = 8; // time trial: the ship cruises on its own; thrust boosts above it, brake slows below it
+  // (a course can set its own cruise speed; course 2 runs at 55 — still below boost speed, so no streak lines)
   const ZERO = new THREE.Vector3(), _zAxis = new THREE.Vector3(0,0,1), _t1 = new THREE.Vector3(), _t2 = new THREE.Vector3();
   const _cTan = new THREE.Vector3(), _cRight = new THREE.Vector3(), _cUp = new THREE.Vector3(), _col = new THREE.Color();
   const trialGroup = new THREE.Group(); scene.add(trialGroup);
@@ -1504,10 +1505,11 @@
       [0,0,0],[0,0,-180],[60,6,-380],[220,14,-520],[420,8,-540],[580,-6,-420],[640,-18,-220],[560,-10,-20],
       [380,6,80],[200,20,40],[60,12,180],[-60,-4,360],[-260,-16,420],[-440,-8,300],[-500,8,80],[-420,18,-120],
       [-260,6,-200],[-180,0,-320] ] },
-    { name:'COURSE 2', seed:4242, hostiles:true, pts:[  // breaks left, big sweeping loop, then a climbing run back across the top
-      [0,0,0],[0,4,-170],[-70,14,-340],[-240,22,-430],[-430,12,-380],[-540,-6,-220],[-560,-20,-20],[-480,-14,170],
-      [-320,0,280],[-140,14,300],[20,22,230],[180,10,140],[300,-8,10],[320,-20,-180],[220,-10,-340],[60,6,-470],
-      [-80,16,-600],[-200,4,-720] ] },
+    { name:'COURSE 2', seed:4242, hostiles:true, cruise:55, pts:[
+      // long sweeping left → climb to a crest → steep dive into a low run → long sweeping right → a short climb → dip to the finish
+      [0,0,0],[0,2,-170],[-60,8,-350],[-200,12,-480],[-380,10,-540],[-560,4,-480],
+      [-680,14,-330],[-720,26,-150],[-700,31,40],[-620,8,200],[-500,-24,320],[-340,-28,380],
+      [-160,-18,380],[0,-4,320],[120,8,200],[180,18,40],[180,22,-140],[120,8,-300],[60,-10,-450],[40,-14,-640] ] },
   ];
   let trialLevel = 0, builtLevel = -1;
   let course = null, COURSE_L = 1, NS = 0, samples = new Float32Array(3);
@@ -2278,9 +2280,9 @@
     ship.vel.multiplyScalar(1 - DRIFT_DRAG*dt);
     if (ship.vel.length() > MAX_SPEED) ship.vel.setLength(MAX_SPEED);
     if (gameMode === 'trial' && mission === 'flying'){ // cruise: keep moving without holding thrust; ease back down to cruise after a boost
-      const vf = ship.vel.dot(fwd);
-      if (!keys.brake && vf < CRUISE) ship.vel.addScaledVector(fwd, Math.min(CRUISE - vf, CRUISE_ACC*dt));
-      else if (!keys.thrust && vf > CRUISE) ship.vel.addScaledVector(fwd, -Math.min(vf - CRUISE, COAST_DEC*dt));
+      const vf = ship.vel.dot(fwd), cruise = TRIAL_LEVELS[trialLevel].cruise || CRUISE;
+      if (!keys.brake && vf < cruise) ship.vel.addScaledVector(fwd, Math.min(cruise - vf, CRUISE_ACC*dt));
+      else if (!keys.thrust && vf > cruise) ship.vel.addScaledVector(fwd, -Math.min(vf - cruise, COAST_DEC*dt));
     }
     if (gameMode === 'trial'){ // racing grip: sideways slide bleeds off so the ship follows its nose through turns
       _a.copy(fwd).multiplyScalar(ship.vel.dot(fwd));
