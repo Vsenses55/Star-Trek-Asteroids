@@ -259,7 +259,7 @@
   /* ---------- time trial (new) ---------- */
   /* the circular reticle competes with the circular gates, so it fades out in time trial (lock box still shows) */
   #reticle{ transition:opacity .4s ease; }
-  #stage.mode-trial #reticle{ opacity:0; }
+  #stage.mode-trial #reticle, #stage.mode-wormhole #reticle{ opacity:0; } /* the round dial fights the tube's rings */
   /* boost meter: only in time trial */
   #boost{ opacity:0; transition:opacity .4s ease; }
   #stage.mode-trial #boost{ opacity:1; }
@@ -911,7 +911,7 @@
     g.add(fill); g.add(lines); g.visible = false; scene.add(g);
     return g;
   }
-  const saucers = [makeSaucer(), makeSaucer()].map(mesh => ({ mesh, active:false, isSaucer:true, small:false, r:4,
+  const saucers = [makeSaucer(), makeSaucer(), makeSaucer(), makeSaucer()].map(mesh => ({ mesh, active:false, isSaucer:true, small:false, r:4,
     vel:new THREE.Vector3(), life:0, turnT:0, fireT:0, threat:true }));
   const boltTex = (() => {
     const c = document.createElement('canvas'); c.width = c.height = 64;
@@ -929,18 +929,9 @@
   let saucerTimer = 35, saucerAlert = 0, hostileBehind = Infinity;
 
   function spawnSaucer(){
+    if (gameMode === 'wormhole'){ whSpawnSaucer(Math.random()*Math.PI*2, 0, 0.9, 22); return; }
+    if (saucers.filter(x => x.active).length >= 2) return; // open space and time trial: two at most, as before
     const s = saucers.find(x => !x.active); if (!s) return;
-    if (gameMode === 'wormhole'){
-      // wormhole: shows up down the tube ahead, then rides 55–95 in front of you, weaving round the tube and firing back
-      s.small = wh.u > 3000 && Math.random() < 0.4;
-      s.r = s.small ? 2.4 : 4.4; s.mesh.scale.setScalar(s.r);
-      s.a0 = Math.random()*Math.PI*2; s.phase = Math.random()*6;
-      whPoint(wh.u + 300, Math.cos(s.a0)*10, Math.sin(s.a0)*10, s.mesh.position);
-      s.vel.set(0, 0, 0); s.life = 22; s.fireT = 2.5 + Math.random(); s.turnT = 0;
-      s.active = true; s.mesh.visible = true; saucerAlert = 2.5;
-      startWarble(s);
-      return;
-    }
     if (gameMode === 'trial'){
       // time trial: comes in from ahead and off to one side, then rides along in front of you, weaving and firing back.
       // Later in the course some are the small, sharp-shooting kind.
@@ -1002,7 +993,7 @@
       saucerTimer -= dt;
       if (saucerTimer <= 0){
         spawnSaucer();
-        saucerTimer = gameMode === 'wormhole' ? 15 + Math.random()*7 : gameMode === 'trial' ? 10 + Math.random()*5 // time trial level 2: a steady stream, at most two at once
+        saucerTimer = gameMode === 'wormhole' ? 20 + Math.random()*8 : gameMode === 'trial' ? 10 + Math.random()*5 // time trial level 2: a steady stream, at most two at once
           : wave === 1 ? 999 : Math.max(9, 30 - wave*4) + Math.random()*10; // round 1: just the one
       }
     }
@@ -1014,8 +1005,8 @@
       if (s.life <= 0){ removeSaucer(s); continue; }
       if (gameMode === 'wormhole'){
         s.phase += dt;
-        const su = wh.u + 75 + 20*Math.sin(s.phase*0.7) + (s.life < 3 ? 600 : 0);
-        const a = s.a0 + 0.9*Math.sin(s.phase*0.6), rr = 10 + 5*Math.sin(s.phase*1.3);
+        const su = wh.u + 75 + s.back + 20*Math.sin(s.phase*0.7) + (s.life < 3 ? 600 : 0);
+        const a = s.a0 + s.wob*Math.sin(s.phase*0.6), rr = 10 + 5*Math.sin(s.phase*1.3);
         whPoint(su, Math.cos(a)*rr, Math.sin(a)*rr, _d);
         _a.subVectors(_d, p).multiplyScalar(1.8); if (_a.length() > 220) _a.setLength(220);
         s.vel.lerp(_a, Math.min(1, 5*dt));
@@ -1538,7 +1529,7 @@
     for (const b of bolts){ b.life = 0; b.sp.visible = false; }
     saucerAlert = 0; advText = ''; advPri = 99; advHold = 0;
     setTrialVisible(gameMode === 'trial');
-    whGroup.visible = gameMode === 'wormhole';
+    whGroup.visible = gameMode === 'wormhole'; stage.classList.toggle('mode-wormhole', gameMode === 'wormhole');
     for (const pl of planets) pl.visible = gameMode !== 'wormhole'; // inside the tube: just the tube and the stars
     scene.fog.density = gameMode === 'wormhole' ? WH_FOG : 0.0042;
     if (gameMode === 'trial'){ saucerTimer = Infinity; startTrial(); }
@@ -2212,16 +2203,16 @@
     };
     // set pieces: debris rings (rocks round the wall, only the centre open) and plugs (a big rock in the middle, edges open)
     const SETS = [900, 1650, 2400, 3150, 3900];
+    // 900 / 2,400 / 3,900 are saucer squadrons (see WH_SQUADS); the stretch around them is kept clear of rocks
     SETS.forEach((u, i) => {
-      if (i % 2 === 0){ const n = 7 + i, a0 = rng()*6.3; for (let j=0;j<n;j++) add(2, u, a0 + j/n*Math.PI*2, WH_R, 0, i >= 2 ? 0.35 : 0); }
-      else { add(3, u, 0, 0, 0, 0); for (let j=0;j<4;j++) add(1, u + 12, j*Math.PI/2 + rng(), 13, 0, 0.6); }
+      if (i % 2 === 1){ add(3, u, 0, 0, 0, 0); for (let j=0;j<4;j++) add(1, u + 12, j*Math.PI/2 + rng(), 13, 0, 0.6); }
     });
     // the field: denser further in. A third of the rocks sit near the middle, right on your line.
     let u = 260;
     while (u < WH_EXIT - 80){
       const f = u / WH_EXIT;
       u += 58 - 30*f + rng()*30;
-      if (SETS.some(s => Math.abs(s - u) < 60)) continue;
+      if (SETS.some((s, i) => Math.abs(s - u) < (i % 2 ? 60 : 160))) continue;
       const roll = rng(), size = rng() < 0.18 + 0.1*f ? 3 : rng() < 0.55 ? 2 : 1;
       const a = rng()*Math.PI*2, rr = rng() < 0.35 ? rng()*5 : rng()*(WH_R - 3);
       if (roll < 0.22 && u > 700) add(size, u + 260, a, rr, -(14 + rng()*16), 0);                     // oncoming
@@ -2229,8 +2220,30 @@
       else add(size, u, a, rr, 0, (rng()-0.5)*0.3);                                                      // drifting
     }
   }
+  // a saucer in the tube: shows up down the tube ahead, then rides 55–95 in front of you (squad members a little
+  // further back each), weaving round the tube and firing back
+  function whSpawnSaucer(a0, back, wob, life, fireDelay){
+    const s = saucers.find(x => !x.active); if (!s) return;
+    s.small = wh.u > 3000 && Math.random() < 0.4;
+    s.r = s.small ? 2.4 : 4.4; s.mesh.scale.setScalar(s.r);
+    s.a0 = a0; s.back = back; s.wob = wob; s.phase = Math.random()*6;
+    whPoint(wh.u + 300 + back, Math.cos(a0)*10, Math.sin(a0)*10, s.mesh.position);
+    s.vel.set(0, 0, 0); s.life = life; s.fireT = 2.5 + (fireDelay || Math.random()); s.turnT = 0;
+    s.active = true; s.mesh.visible = true; saucerAlert = 2.5;
+    startWarble(s);
+  }
+  // squadrons (in place of the old rock rings): they arrive spread round the tube, take turns firing, stay ~20 s
+  const WH_SQUADS = [[900, 2], [2400, 3], [3900, 3]];
+  function whSquads(){
+    const q = WH_SQUADS[wh.squad]; if (!q || wh.u < q[0] - 320) return;
+    wh.squad++; wh.squadNote = 3.5;
+    for (const s of saucers) if (s.active && s.life > 3) s.life = 3; // a stray peels off so the squad has room
+    const a0 = Math.random()*Math.PI*2;
+    for (let j=0;j<q[1];j++) whSpawnSaucer(a0 + j*Math.PI*2/q[1], j*14, 0.45, 20, j*0.8);
+    saucerTimer = Math.max(saucerTimer, 14); // no extra stray right after a squadron
+  }
   function startWormhole(){
-    Object.assign(wh, { u:0, spd:WH_CRUISE, ox:0, oy:0, vx:0, vy:0, wall:0, scrapeNote:0, done:false }); whAdvKey = ''; whAdvT = 0;
+    Object.assign(wh, { u:0, spd:WH_CRUISE, ox:0, oy:0, vx:0, vy:0, wall:0, scrapeNote:0, done:false, squad:0, squadNote:0 }); whAdvKey = ''; whAdvT = 0;
     waveTime = WAVE_TIME; waveBreak = 0;
     whFrame(0, ship.pos, fwd, right, wh.up);
     placeWormholeRocks();
@@ -2280,6 +2293,8 @@
     }
     wh.wall = Math.min(rad, WH_EDGE) / WH_EDGE;
     if (wh.scrapeNote > 0) wh.scrapeNote -= dt;
+    if (wh.squadNote > 0) wh.squadNote -= dt;
+    if (flying && !wh.done) whSquads();
 
     wh.u += wh.spd*dt;
     whFrame(wh.u, _wP, fwd, right, wh.up);
@@ -2335,6 +2350,7 @@
     else if (wh.scrapeNote > 0){ key = 'scrape'; text = 'STAY OFF THE WALLS · EVERY SCRAPE COSTS SHIELD'; tone = 'warn'; }
     else if (wh.wall > 0.82){ key = 'wall'; text = 'TOO CLOSE TO THE WALL · STEER TO THE CENTRE'; tone = 'amber'; }
     else if (shield <= 0){ key = 'last'; text = 'ONE MORE HIT ENDS THE MISSION'; tone = 'warn'; }
+    else if (wh.squadNote > 0){ key = 'squad'; text = 'SQUADRON AHEAD · DODGE THEIR FIRE · ONE HIT DESTROYS EACH'; tone = 'warn'; }
     else if (saucerAlert > 0){ key = 'saucer'; text = 'HOSTILE AHEAD · DODGE ITS FIRE · ONE HIT DESTROYS IT'; }
     else if (need > WH_MAX){ key = 'late'; text = 'FULL BOOST · YOU\'RE FALLING BEHIND'; tone = 'warn'; }
     else if (need > wh.spd + 2){ key = 'pace'; text = 'BEHIND PACE · BOOST (E) · NEED VELOCITY ' + Math.ceil(need*1.2); tone = 'amber'; }
@@ -2919,6 +2935,7 @@
       if (threats.ahead < 35) { alert = 'EVASIVE ACTION'; cls = 'urgent'; }
       else if (wh.scrapeNote > 0) { alert = 'HULL SCRAPE'; cls = 'urgent'; }
       else if (wh.wall > 0.82) { alert = 'WALL PROXIMITY'; cls = 'urgent amber'; }
+      else if (wh.squadNote > 0) { alert = 'HOSTILE SQUADRON'; cls = 'urgent'; }
       else if (saucerAlert > 0) { alert = 'VESSEL DETECTED'; }
       else if (shield <= 0) { alert = 'SHIELDS DOWN'; cls = 'steady'; }
       else if (wh.done) { alert = 'WORMHOLE CLEARED'; cls = 'steady info'; }

@@ -254,7 +254,7 @@
   /* ---------- time trial (new) ---------- */
   /* the circular reticle competes with the circular gates, so it fades out in time trial (lock box still shows) */
   #reticle{ transition:opacity .4s ease; }
-  #stage.mode-trial #reticle{ opacity:0; }
+  #stage.mode-trial #reticle, #stage.mode-wormhole #reticle{ opacity:0; } /* the round dial fights the tube's rings */
   /* boost meter: only in time trial */
   #boost{ opacity:0; transition:opacity .4s ease; }
   #stage.mode-trial #boost{ opacity:1; }

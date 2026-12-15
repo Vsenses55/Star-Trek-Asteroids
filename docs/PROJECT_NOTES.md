@@ -210,9 +210,12 @@
   the tube (same dodge feel). Walls: bounce; a hard hit (> 9) = HULL SCRAPE, −22 shield. Camera looks 26 ahead and banks into slides.
 - Clock: 01:14:03, nothing adds time. Cruise alone falls short (needs ~63 average), so boosting is required. Every hit
   cuts speed to 60%. Advice line shows pace: BEHIND PACE · NEED VELOCITY N / ON PACE · EXIT IN N M.
-- Hazards (fixed layout, seed 6006, denser further in): drifting rocks, rocks orbiting the tube, oncoming rocks; set pieces at
-  900/2,400/3,900 (debris rings, centre open) and 1,650/3,150 (a big rock plugging the centre). Phaser hits break rocks (no splitting).
-  Saucers from ~24 s, every 15–22 s, ride 55–95 ahead weaving round the tube and fire back; small ones after 3,000.
+- Hazards (fixed layout, seed 6006, denser further in): drifting rocks, rocks orbiting the tube, oncoming rocks; plugs at
+  1,650/3,150 (a big rock in the centre). Phaser hits break rocks (no splitting).
+- Saucer squadrons at 900 (2 ships), 2,400 (3) and 3,900 (3), replacing the rock rings (Orlando 2026-12-14: rings felt weird).
+  They arrive spread round the tube, ride 55–95 ahead, take turns firing, stay ~20 s; HOSTILE SQUADRON alert. The stretch round
+  each is clear of rocks. Strays in between from ~24 s, every 20–28 s; small ones after 3,000. Pool is 4 saucers (other modes still cap at 2).
+- Reticle hidden in the tube (Orlando: the round dial fights the tube's rings); lock brackets still show.
 - Radar = a scope looking down the tube: ring = wall (amber when close), rocks in the next 240 by where they sit across the
   tube (near = bigger/brighter, red = on your line), saucers as diamonds, you as the chevron. Tapes = your offset across the tube.
 - Win: reach the exit → leftover time ×100 to score, debrief (stars by hits; scrapes count). Fail: OUT OF TIME / HULL BREACH.
