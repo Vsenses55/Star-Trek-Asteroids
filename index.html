@@ -796,7 +796,7 @@
     depthWrite:false, fog:true, blending:THREE.AdditiveBlending }));
   nearDust.frustumCulled = false; nearDust.visible = false; scene.add(nearDust);
   function updateNearDust(c){
-    nearDust.visible = gameMode === 'trial' || gameMode === 'wormhole';
+    nearDust.visible = gameMode === 'trial' || gameMode === 'wormhole' || gameMode === 'defender';
     if (!nearDust.visible) return;
     for (let i=0;i<NEAR_DUST;i++){
       nearPos[i*3]   = wrapNear(nearPos[i*3],   c.x, NBOX.x);
@@ -1320,6 +1320,12 @@
       if (document.pointerLockElement === stage) try { document.exitPointerLock(); } catch(e){}
       return;
     }
+    if (gameMode === 'defender'){
+      showOverlay({ score, title:'PAUSED', line1:missionTag() + ' &nbsp;•&nbsp; ' + fmtTime(waveTime) + ' LEFT',
+        line2:dfLeft() + ' LANDERS LEFT &nbsp;•&nbsp; ' + dfAlive() + ' OF ' + DF_COLONISTS + ' COLONISTS SAFE', button:'RESUME', link:'ABORT · MISSION MAP' });
+      if (document.pointerLockElement === stage) try { document.exitPointerLock(); } catch(e){}
+      return;
+    }
     const hl = hitsLeft();
     showOverlay({ score, title:'PAUSED', line1:missionTag() + ' &nbsp;•&nbsp; ' + fmtTime(waveTime) + ' LEFT',
       line2: waveBreak > 0 ? 'NEXT ROUND INCOMING' : hl + (hl === 1 ? ' HIT' : ' HITS') + ' TO CLEAR', button:'RESUME', link:'ABORT · MISSION MAP' });
@@ -1658,6 +1664,7 @@
     ovState = 'failed';
     let l2;
     if (gameMode === 'wormhole') l2 = 'THE EXIT WAS ' + whLeft() + ' AWAY';
+    else if (gameMode === 'defender') l2 = missionTag() + ' &nbsp;•&nbsp; ' + dfLeft() + (dfLeft() === 1 ? ' LANDER' : ' LANDERS') + ' LEFT';
     else if (gameMode === 'trial') l2 = 'GATE ' + Math.min(trial.next + 1, GATE_N) + ' OF ' + GATE_N + ' &nbsp;•&nbsp; ' + trial.clean + ' CLEAN';
     else { const hl = hitsLeft(); l2 = hl + (hl === 1 ? ' HIT' : ' HITS') + ' LEFT TO CLEAR' + (wavesCleared > 0 ? ' &nbsp;•&nbsp; ' + wavesCleared + (wavesCleared === 1 ? ' ROUND' : ' ROUNDS') + ' CLEARED' : ''); }
     showOverlay({ scoreLabel:missionLabel(curM), title:'MISSION FAILED', red:true, line1:reason, line2:l2, button:'TRY AGAIN', link:'MISSION MAP', keys:false, debrief:true });
@@ -1675,7 +1682,9 @@
     saucerAlert = 0; advText = ''; advPri = 99; advHold = 0;
     setTrialVisible(gameMode === 'trial');
     whGroup.visible = gameMode === 'wormhole'; stage.classList.toggle('mode-wormhole', gameMode === 'wormhole');
-    const planetOn = pfOn(); // Planetfall: terrain + its own sky; no open-space planets or near-star volume
+    const planetOn = pfWorld(); // the planet: terrain + its own sky; no open-space planets or near-star volume
+    dfGroup.visible = gameMode === 'defender'; if (gameMode !== 'defender') dfClear();
+    pfBeacon.visible = pfGlow.visible = gameMode !== 'defender'; // Part 2 is played at the colony: no beacon in your face
     pfGroup.visible = planetOn; dust.visible = !planetOn; pf.agl = 99; pf.scrapeNote = 0; pf.ahead = Infinity;
     if (pf.outro >= 0){ pf.outro = -1; pfEndOutro(); }
     for (const r of [railGlow, railL, railR]) r.visible = !planetOn; // Planetfall: no leading arrows (Orlando 2026-12-15)
@@ -1684,6 +1693,7 @@
     scene.fog.density = gameMode === 'wormhole' ? WH_FOG : planetOn ? PF_FOG : 0.0042;
     if (gameMode === 'trial'){ saucerTimer = Infinity; startTrial(); }
     else if (gameMode === 'wormhole'){ saucerTimer = 24; startWormhole(); }
+    else if (gameMode === 'defender'){ saucerTimer = Infinity; dfStart(); }
     else { wave = MISSIONS[curM].start || 1; saucerTimer = 35; startWave(wave); }
     hitsTaken = 0; missionDoneT = 0;
   }
@@ -1697,7 +1707,7 @@
     if (lockTarget){
       b.end.copy(lockTarget.mesh.position);
       spawnImpact(lockTarget.mesh.position, 3 + lockTarget.r);
-      if (lockTarget.isSaucer) destroySaucer(lockTarget, true); else splitRock(lockTarget, true);
+      if (lockTarget.isLander) dfKill(lockTarget, true); else if (lockTarget.isSaucer) destroySaucer(lockTarget, true); else splitRock(lockTarget, true);
       b.target = null;
     } else {
       b.end.set(0, 0, -260).applyMatrix4(camera.matrixWorld);
@@ -1825,6 +1835,7 @@
   pfDisc.rotation.x = -Math.PI/2; pfGroup.add(pfDisc);
   // the colony past the finish gate: line-art domes and a beacon (light column + glow, no fog, so it shows from far off)
   const PF_COL_S = PF_L + 110;
+  let pfBeacon = null; // the colony's light column (Part 1 only)
   const pfGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map:glowTexture('rgba(255,255,255,1)', 'rgba(209,250,255,0.45)'), transparent:true,
     blending:THREE.AdditiveBlending, depthWrite:false, fog:false, opacity:0.85 }));
   (() => {
@@ -1836,7 +1847,7 @@
       for (const m of [new THREE.Mesh(g, dark), new THREE.LineSegments(new THREE.WireframeGeometry(g), mat)]){ m.position.set(x0 + dx, y, -(PF_COL_S - dz)); pfGroup.add(m); }
     });
     const beam = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(x0, yb, -PF_COL_S), new THREE.Vector3(x0, yb + 280, -PF_COL_S)]);
-    pfGroup.add(new THREE.Line(beam, new THREE.LineBasicMaterial({ color:ICE, transparent:true, opacity:0.6, blending:THREE.AdditiveBlending, depthWrite:false, fog:false })));
+    pfBeacon = new THREE.Line(beam, new THREE.LineBasicMaterial({ color:ICE, transparent:true, opacity:0.6, blending:THREE.AdditiveBlending, depthWrite:false, fog:false })); pfGroup.add(pfBeacon);
     pfGlow.position.set(x0, yb + 26, -PF_COL_S); pfGroup.add(pfGlow);
   })();
   // the planet's own sky: a big plexus world and a moon over the mountains (the open-space planets are hidden here)
@@ -2000,6 +2011,7 @@
     if (commsLines.innerHTML !== html) commsLines.innerHTML = html;
   }
   const pfOn = () => gameMode === 'trial' && !!TRIAL_LEVELS[trialLevel].planet;
+  const pfWorld = () => pfOn() || gameMode === 'defender'; // the planet: Planetfall (Part 1) and Colony Defense (Part 2)
   // ground / wall contact: wall hits push you back toward the valley, floor hits bounce you up; either scrapes the shields
   function pfGround(dt, flying){
     const s = -ship.pos.z;
@@ -2562,7 +2574,7 @@
     missionComplete({ stars:starsFor('trial', trial.missed),
       line1:'TIME ' + fmtTime(total) + ' &nbsp;•&nbsp; ' + trial.clean + ' OF ' + GATE_N + ' GATES CLEAN &nbsp;•&nbsp; ' + hitsWord(),
       note: prev && isBest ? 'NEW BEST TIME, ' + (prev - total).toFixed(2) + 'S FASTER' : !prev ? '' : 'BEST ' + fmtTime(prev),
-      title: planet ? 'PART 1 COMPLETE' : null, next: planet ? 'NEXT: PART 2 · DEFEND THE COLONY &nbsp;•&nbsp; COMING SOON' : null });
+      title: planet ? 'PART 1 COMPLETE' : null, next: planet ? 'NEXT: PART 2 · COLONY DEFENSE' : null });
   }
 
   // ---------------------------------------------------------------
@@ -2860,6 +2872,296 @@
   }
 
   // ---------------------------------------------------------------
+  // COLONY DEFENSE (mission 8, Part 2 of Colony Defense) — first-person Defender over Kepler Colony, straight after
+  // Planetfall. Same planet, terrain and sky as Part 1, open-space flight (turn, thrust, drift) with free altitude.
+  //   • landers drop out of the sky, each goes for a colonist, hovers, beams them up and lifts them away.
+  //     Shoot the lander and the colonist falls: fly into them to catch them (+500), or they land safely if dropped
+  //     low enough (+250); dropped from too high they're lost. A lander that gets its colonist to the top turns into
+  //     a fast orange mutant that hunts you and fires.
+  //   • two rounds, each on the fixed clock (01:14:03). A round is cleared when every lander and mutant is down.
+  //     Lose every colonist = COLONY LOST. Stay within range of the colony (a soft edge pushes you back).
+  // ---------------------------------------------------------------
+  const DF_R = 320, DF_CEIL = 230, DF_TOP = 95, DF_SAFE_DROP = 40, DF_COLONISTS = 12;
+  const DF_ROUNDS = [
+    { landers:8,  every:7,   batch:2, speed:21, lift:5, fire:4.2, mutant:30 },
+    { landers:12, every:5.5, batch:3, speed:25, lift:6, fire:3.2, mutant:36 },
+  ];
+  const dfC = new THREE.Vector3(pfColX, pfColY, -PF_COL_S); // colony centre
+  const dfGroup = new THREE.Group(); dfGroup.visible = false; scene.add(dfGroup);
+  const dfGround = (x, z) => pfH(x, -z);
+  // colonists: little ice stick figures with a glowing head, standing in a ring round the domes
+  const dfFigGeo = new THREE.BufferGeometry().setFromPoints([0,0.9,0, 0,2.1,0, -0.75,1.5,0, 0.75,1.5,0, 0,0.9,0, -0.5,0,0, 0,0.9,0, 0.5,0,0]
+    .reduce((a, v, i, arr) => (i % 3 === 0 ? a.concat([new THREE.Vector3(arr[i], arr[i+1], arr[i+2])]) : a), []));
+  const dfColonists = [];
+  for (let i=0;i<DF_COLONISTS;i++){
+    const g = new THREE.Group();
+    const body = new THREE.LineSegments(dfFigGeo, new THREE.LineBasicMaterial({ color:ICE, transparent:true }));
+    const head = new THREE.Sprite(new THREE.SpriteMaterial({ map:_dotTex, color:0xd1faff, transparent:true, blending:THREE.AdditiveBlending, depthWrite:false }));
+    head.position.y = 2.6; head.scale.setScalar(1.5);
+    g.add(body); g.add(head); g.scale.setScalar(1.5); dfGroup.add(g);
+    const a = i/DF_COLONISTS*Math.PI*2 + 0.2, r = 54 + (i % 3)*8;
+    const home = new THREE.Vector3(dfC.x + Math.cos(a)*r, 0, dfC.z + Math.sin(a)*r); home.y = dfGround(home.x, home.z);
+    dfColonists.push({ g, body, head, home, state:'home', vy:0, dropH:0 });
+  }
+  // landers: the red saucers from Part 1's ending, each with a tractor beam
+  const dfLanders = [];
+  for (let i=0;i<8;i++){
+    const mesh = makeSaucer();
+    const bg = new THREE.CylinderGeometry(2.2, 9, 1, 10, 1, true); bg.translate(0, -0.5, 0);
+    const beam = new THREE.LineSegments(new THREE.EdgesGeometry(bg, 1), new THREE.LineBasicMaterial({ color:SAUCER_RED, transparent:true, opacity:0,
+      blending:THREE.AdditiveBlending, depthWrite:false }));
+    beam.visible = false; dfGroup.add(beam);
+    dfLanders.push({ mesh, beam, active:false, isLander:true, small:false, mutant:false, r:4.4, vel:new THREE.Vector3(),
+      state:'', target:null, carry:null, t:0, fireT:0, roamTo:new THREE.Vector3(), roamT:0 });
+  }
+  const df = { toSpawn:0, spawnT:0, age:0, note:0, noteCls:'', noteText:'', inbound:0, edge:false, lifting:null, falling:null,
+    mutantNear:Infinity, mutantPos:null, alarmT:0 };
+  const dfAlive = () => dfColonists.reduce((n, c) => n + (c.state === 'home' || c.state === 'lifted' || c.state === 'falling' ? 1 : 0), 0);
+  const dfLeft = () => df.toSpawn + dfLanders.reduce((n, l) => n + (l.active ? 1 : 0), 0);
+  function dfNote(cls, text){ df.note = 2.2; df.noteCls = cls; df.noteText = text; }
+  function dfTint(L, hex){ L.mesh.children[1].material.color.setHex(hex); }
+  function dfClear(){
+    for (const L of dfLanders){ L.active = false; L.mesh.visible = false; L.beam.visible = false; L.target = L.carry = null; }
+  }
+  function dfRound(){
+    const R = DF_ROUNDS[Math.min(wave, DF_ROUNDS.length) - 1];
+    df.toSpawn = R.landers; df.spawnT = 3; df.age = 0; waveTime = WAVE_TIME; waveBreak = 0;
+  }
+  function dfStart(){
+    dfClear();
+    for (const c of dfColonists){ c.state = 'home'; c.g.visible = true; c.g.position.copy(c.home); c.vy = 0; }
+    Object.assign(df, { note:0, inbound:0, edge:false, lifting:null, falling:null, mutantNear:Infinity, mutantPos:null, alarmT:0 });
+    dfAdvKey = ''; dfAdvT = 0;
+    wave = 1; wavesCleared = 0; dfRound();
+    ship.pos.set(dfC.x, dfC.y + 48, dfC.z + 150); ship.yaw = 0; // over the basin, facing the colony
+  }
+  function dfSpawn(){
+    const L = dfLanders.find(l => !l.active); if (!L) return false;
+    const a = Math.random()*Math.PI*2, R = 200 + Math.random()*50, p = L.mesh.position;
+    p.set(dfC.x + Math.cos(a)*R, 0, dfC.z + Math.sin(a)*R); p.y = dfGround(p.x, p.z) + 120 + Math.random()*40;
+    Object.assign(L, { active:true, mutant:false, small:false, carry:null, t:0, r:4.4, state:'approach', roamT:0 });
+    L.vel.set(0, 0, 0); L.mesh.visible = true; L.mesh.scale.setScalar(4.4); dfTint(L, SAUCER_RED);
+    L.fireT = 2 + Math.random()*2;
+    const free = dfColonists.filter(c => c.state === 'home' && !dfLanders.some(o => o !== L && o.active && o.target === c));
+    L.target = free.length ? free[Math.floor(Math.random()*free.length)] : null;
+    if (!L.target) L.state = 'roam';
+    df.inbound = 2.5;
+    return true;
+  }
+  function dfMutate(L){
+    Object.assign(L, { mutant:true, small:true, state:'mutant', r:3, fireT:1.5, target:null });
+    L.mesh.scale.setScalar(3); dfTint(L, 0xff8a3a); L.beam.visible = false;
+  }
+  function dfKill(L, byPhaser){
+    spawnFracture(L.mesh.position, 3, 18, 'red', L.vel);
+    spawnImpact(L.mesh.position, L.r*3.5);
+    sfxBoom(true);
+    if (byPhaser) score += 150 * (thrustAmt > 0.5 ? 2 : 1);
+    if (L.carry){ const c = L.carry; c.state = 'falling'; c.vy = 0; c.dropH = c.g.position.y - dfGround(c.g.position.x, c.g.position.z); }
+    L.active = false; L.mesh.visible = false; L.beam.visible = false; L.target = L.carry = null;
+  }
+  function sfxAbduct(){
+    const ac = audio(); if (!ac) return;
+    const t = ac.currentTime;
+    [740, 520].forEach((f, i) => { const o = ac.createOscillator(), g = ac.createGain(), t0 = t + i*0.16;
+      o.type = 'triangle'; o.frequency.value = f; g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.06, t0 + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.15); o.connect(g); g.connect(ac.destination); o.start(t0); o.stop(t0 + 0.17); });
+  }
+  // landers, colonists, rounds, the colony's edge, lock + edge arrows. Returns the lock candidate (mutants and landers
+  // in the reticle win over anything else).
+  function dfUpdate(dt, flying, best, bestDist){
+    const R = DF_ROUNDS[Math.min(wave, DF_ROUNDS.length) - 1];
+    if (df.note > 0) df.note -= dt;
+    if (df.inbound > 0) df.inbound -= dt;
+    df.age += dt;
+    for (const c of dfColonists) if (c.g.visible) c.g.rotation.y = Math.atan2(camera.position.x - c.g.position.x, camera.position.z - c.g.position.z);
+
+    // rounds: fixed clock; spawn in batches; cleared when every lander and mutant is down
+    if (flying){
+      if (waveBreak > 0){ waveBreak -= dt; if (waveBreak <= 0){ wave++; dfRound(); } }
+      else if (missionDoneT <= 0){
+        waveTime = Math.max(0, waveTime - dt);
+        df.spawnT -= dt;
+        if (df.spawnT <= 0 && df.toSpawn > 0){ for (let i=0;i<R.batch && df.toSpawn > 0;i++) if (dfSpawn()) df.toSpawn--; df.spawnT = R.every; }
+        if (df.toSpawn === 0 && !dfLanders.some(l => l.active)){
+          const bonus = Math.floor(waveTime*100) + dfAlive()*100;
+          score += bonus; wavesCleared++; banner = 3; lastBonus = bonus;
+          shield = Math.min(SHIELD_MAX, shield + 60); repairDamage(false);
+          if (wavesCleared >= (MISSIONS[curM].rounds || 1)){ waveBreak = Infinity; missionDoneT = 1.6; } else waveBreak = 3;
+        } else if (waveTime <= 0){ endMission('OUT OF TIME'); return { best, bestDist }; }
+      }
+      // the colony's edge: past DF_R you're pushed back
+      _t1.subVectors(ship.pos, dfC); _t1.y = 0;
+      const off = _t1.length(); df.edge = off > DF_R;
+      if (df.edge){ _t1.normalize(); ship.vel.addScaledVector(_t1, -Math.min(60, (off - DF_R)*1.2)*dt); if (off > DF_R + 70){ ship.pos.x = dfC.x + _t1.x*(DF_R + 70); ship.pos.z = dfC.z + _t1.z*(DF_R + 70); } }
+    }
+
+    df.lifting = null; df.mutantNear = Infinity; df.mutantPos = null;
+    for (const L of dfLanders){
+      if (!L.active) continue;
+      const p = L.mesh.position, gy = dfGround(p.x, p.z);
+      L.t += dt;
+      if (L.state === 'approach'){
+        const c = L.target;
+        if (!c || c.state !== 'home'){ L.target = null; L.state = 'roam'; }
+        else {
+          _a.set(c.g.position.x, c.g.position.y + 22, c.g.position.z).sub(p);
+          const d = _a.length();
+          if (d < 2.5){ L.state = 'beam'; L.t = 0; L.vel.set(0, 0, 0); }
+          else L.vel.lerp(_a.setLength(Math.min(R.speed, d*1.6)), Math.min(1, 2*dt));
+        }
+      } else if (L.state === 'beam'){
+        L.vel.multiplyScalar(Math.max(0, 1 - 4*dt));
+        if (!L.target || L.target.state !== 'home'){ L.state = 'roam'; L.target = null; }
+        else if (L.t > 2.2){ L.carry = L.target; L.carry.state = 'lifted'; L.state = 'lift'; L.t = 0; }
+      } else if (L.state === 'lift'){
+        L.vel.set(Math.sin(L.t*1.3)*1.5, R.lift, Math.cos(L.t*1.1)*1.5);
+        L.carry.g.position.set(p.x, p.y - 7, p.z);
+        if (p.y - gy >= DF_TOP){ // got away: the colonist is lost and the lander turns into a mutant
+          L.carry.state = 'lost'; L.carry.g.visible = false; L.carry = null;
+          dfMutate(L); dfNote('lost', 'COLONIST TAKEN · A MUTANT IS COMING FOR YOU'); sfxMiss();
+        } else if (!df.lifting || p.y > df.lifting.mesh.position.y) df.lifting = L;
+      } else if (L.state === 'mutant'){
+        _a.subVectors(ship.pos, p); _a.y += 3;
+        _a.setLength(R.mutant).add(_d.set(Math.sin(L.t*3)*8, Math.sin(L.t*2.3)*4, Math.cos(L.t*3)*8));
+        L.vel.lerp(_a, Math.min(1, 1.6*dt));
+      } else { // roam: drift between points over the colony, firing at you
+        if ((L.roamT -= dt) <= 0 || L.roamTo.distanceTo(p) < 6){
+          const a = Math.random()*Math.PI*2, r = Math.random()*200;
+          L.roamTo.set(dfC.x + Math.cos(a)*r, 0, dfC.z + Math.sin(a)*r); L.roamTo.y = dfGround(L.roamTo.x, L.roamTo.z) + 30 + Math.random()*40;
+          L.roamT = 5 + Math.random()*3;
+        }
+        _a.subVectors(L.roamTo, p).setLength(R.speed*0.8); L.vel.lerp(_a, Math.min(1, 1.5*dt));
+      }
+      p.addScaledVector(L.vel, dt);
+      const minY = dfGround(p.x, p.z) + (L.state === 'beam' || L.state === 'lift' ? 14 : 8);
+      if (p.y < minY){ p.y = minY; if (L.vel.y < 0) L.vel.y = 0; }
+      L.mesh.rotation.y += dt*(L.mutant ? 4.5 : 1.6);
+      L.mesh.rotation.z = Math.sin(camT*2 + L.r*3)*0.08;
+
+      // tractor beam while it's beaming or lifting
+      const on = L.state === 'beam' || L.state === 'lift';
+      L.beam.visible = on;
+      if (on){
+        const low = L.carry ? L.carry.g.position.y : L.target.g.position.y, top = p.y - 1.5;
+        L.beam.position.set(p.x, top, p.z); L.beam.scale.set(1, Math.max(1, top - low), 1);
+        L.beam.material.opacity = 0.4 + 0.15*Math.sin(camT*9);
+      }
+
+      _rel.subVectors(p, ship.pos);
+      const dist = _rel.length();
+      if (L.mutant && dist < df.mutantNear){ df.mutantNear = dist; df.mutantPos = p; }
+      if (flying){
+        if ((L.fireT -= dt) <= 0){
+          if (dist < 200 && L.state !== 'lift') saucerFire(L);
+          L.fireT = L.mutant ? 1.4 + Math.random()*0.6 : R.fire + Math.random()*1.5;
+        }
+        if (invuln <= 0 && dist < L.r + 2.4){ damageShip(L.mutant ? 70 : 60, p); dfKill(L, false); continue; }
+      }
+      // lock + off-screen arrows
+      _cam.copy(p).applyMatrix4(camera.matrixWorldInverse);
+      let onScreen = false;
+      if (_cam.z < -2){
+        _proj.copy(p).project(camera);
+        const sx = ndcX(_proj.x), sy = ndcY(_proj.y);
+        onScreen = inView(sx, sy);
+        if (!keys.rear && dist < LOCK_RANGE && Math.hypot(sx - RETICLE_CX, sy - RETICLE_CY) < RETICLE_R && (!best || !best.isLander || dist < bestDist)){ best = L; bestDist = dist; }
+      }
+      if (!onScreen && dist < 260) edgeList.push({ x:_cam.x, y:_cam.y, d:Math.min(dist, 20), threat:true });
+    }
+    if (df.lifting && flying){ if ((df.alarmT -= dt) <= 0){ sfxAbduct(); df.alarmT = 1.1; } } else df.alarmT = 0;
+
+    // falling colonists: catch them, or they land (safely only from a low drop)
+    df.falling = null;
+    for (const c of dfColonists){
+      if (c.state !== 'falling') continue;
+      c.vy = Math.max(-16, c.vy - 9*dt); c.g.position.y += c.vy*dt;
+      if (flying && c.g.position.distanceTo(ship.pos) < 8){
+        c.state = 'home'; c.g.position.copy(c.home); score += 500; dfNote('saved', 'COLONIST CAUGHT · +500'); sfxGate(false); continue;
+      }
+      const gyc = dfGround(c.g.position.x, c.g.position.z);
+      if (c.g.position.y <= gyc){
+        if (c.dropH <= DF_SAFE_DROP){ c.state = 'home'; c.g.position.y = gyc; c.home.copy(c.g.position); score += 250; dfNote('saved', 'COLONIST LANDED SAFELY · +250'); }
+        else { c.state = 'dead'; c.g.visible = false; dfNote('lost', 'COLONIST LOST · DROPPED FROM TOO HIGH'); sfxMiss(); }
+        continue;
+      }
+      if (!df.falling || c.g.position.y < df.falling.g.position.y) df.falling = c;
+    }
+    // colonists being beamed glow red
+    for (const c of dfColonists){
+      const hot = c.state === 'lifted' || dfLanders.some(l => l.active && l.state === 'beam' && l.target === c);
+      c.head.material.color.setHex(hot ? 0xfc4340 : c.state === 'falling' ? 0xffffff : 0xd1faff);
+    }
+    if (flying && mission === 'flying' && dfAlive() === 0) endMission('COLONY LOST');
+    return { best, bestDist };
+  }
+  function dfStars(){
+    const lost = DF_COLONISTS - dfAlive();
+    if (hitsTaken <= 1 && lost === 0) return 3;
+    if (hitsTaken <= 3 && lost <= 2) return 2;
+    return 1;
+  }
+  function finishDefender(){
+    missionComplete({ stars:dfStars(), title:'COLONY SAVED',
+      line1:'SCORE ' + score.toLocaleString() + ' &nbsp;•&nbsp; ' + dfAlive() + ' OF ' + DF_COLONISTS + ' COLONISTS SAVED &nbsp;•&nbsp; ' + hitsWord() });
+  }
+  // advice: what to do right now, with a bearing to the thing that matters
+  let dfAdvT = 0, dfAdvKey = '';
+  function dfBear(p){
+    _t1.subVectors(p, ship.pos); const a = Math.atan2(_t1.dot(right), _t1.dot(fwd));
+    return Math.abs(a) < 0.3 ? 'DEAD AHEAD' : Math.abs(a) > 2.5 ? 'BEHIND YOU' : a > 0 ? 'TO YOUR RIGHT' : 'TO YOUR LEFT';
+  }
+  function updateDefenderAdvice(dt){
+    let key, text, tone = '';
+    if (banner > 0){ key = 'clear'; text = 'ROUND CLEARED · +60 SHIELD · ' + dfAlive() + ' COLONISTS SAFE'; tone = 'good'; }
+    else if (df.note > 0){ key = 'note' + df.noteText; text = df.noteText; tone = df.noteCls === 'saved' ? 'good' : 'warn'; }
+    else if (df.falling){ key = 'fall'; text = 'CATCH THE FALLING COLONIST · FLY INTO THEM · ' + dfBear(df.falling.g.position); tone = 'amber'; }
+    else if (df.lifting){ key = 'lift'; text = 'SHOOT THE LANDER TAKING A COLONIST · ' + dfBear(df.lifting.mesh.position); tone = 'warn'; }
+    else if (pf.agl < 7){ key = 'pull'; text = 'PULL UP · CLIMB WITH W'; tone = 'warn'; }
+    else if (df.mutantNear < 120){ key = 'mut'; text = 'MUTANT ON YOU · TURN AND FIRE · ' + dfBear(df.mutantPos); tone = 'warn'; }
+    else if (df.edge){ key = 'edge'; text = 'TURN BACK · THE COLONY IS ' + dfBear(dfC); tone = 'amber'; }
+    else if (shield <= 0){ key = 'last'; text = 'ONE MORE HIT ENDS THE MISSION'; tone = 'warn'; }
+    else if (df.age < 6){ key = 'start' + wave; text = wave === 1 ? 'LANDERS ARE COMING FOR THE COLONISTS · STOP THEM' : 'MORE LANDERS · FASTER THIS TIME'; }
+    else { key = 'ok'; text = dfLeft() + (dfLeft() === 1 ? ' LANDER' : ' LANDERS') + ' LEFT · WATCH THE RADAR'; }
+    dfAdvT -= dt;
+    if (key === dfAdvKey && dfAdvT > 0) return;
+    dfAdvKey = key; dfAdvT = 0.3;
+    if (text === advText) return;
+    advText = text; adviceEl.textContent = text; adviceEl.className = 'abs trim on ' + tone;
+  }
+  // radar: Defender's scanner. Heading up, range 330: the colony's edge (amber when you're past it), the colony,
+  // colonists (red while being taken, white while falling), landers as red diamonds, mutants orange (pinned to the rim).
+  function drawRadarDefender(c){
+    const RG = 330, toX = lx => RC + lx/RG*RR, toY = lf => RC - lf/RG*RR;
+    const loc = (x, z) => { _rel.set(x - ship.pos.x, 0, z - ship.pos.z); return [_rel.dot(right), _rel.dot(fwd)]; };
+    c.lineWidth = 3; c.strokeStyle = df.edge ? 'rgba(255,192,74,0.8)' : 'rgba(11,213,237,0.35)';
+    c.beginPath();
+    for (let i=0;i<=72;i++){ const a = i/72*Math.PI*2, [lx, lf] = loc(dfC.x + Math.cos(a)*DF_R, dfC.z + Math.sin(a)*DF_R); i ? c.lineTo(toX(lx), toY(lf)) : c.moveTo(toX(lx), toY(lf)); }
+    c.stroke();
+    let [lx, lf] = loc(dfC.x, dfC.z);
+    c.strokeStyle = '#d1faff'; c.lineWidth = 4; c.strokeRect(toX(lx) - 10, toY(lf) - 10, 20, 20);
+    const blink = Math.sin(camT*10) > 0;
+    for (const col of dfColonists){
+      if (!col.g.visible) continue;
+      [lx, lf] = loc(col.g.position.x, col.g.position.z);
+      const hot = col.head.material.color.getHex() === 0xfc4340, fall = col.state === 'falling';
+      c.fillStyle = hot ? '#fc4340' : fall ? '#ffffff' : 'rgba(209,250,255,0.85)';
+      c.shadowColor = c.fillStyle; c.shadowBlur = hot || fall ? 12 : 0;
+      if (fall && !blink) continue;
+      c.beginPath(); c.arc(toX(lx), toY(lf), fall ? 9 : 5, 0, Math.PI*2); c.fill();
+    }
+    for (const L of dfLanders){
+      if (!L.active) continue;
+      [lx, lf] = loc(L.mesh.position.x, L.mesh.position.z);
+      const d = Math.hypot(lx, lf), lim = RG*0.92; if (d > lim){ lx *= lim/d; lf *= lim/d; }
+      const x = toX(lx), y = toY(lf), z = (L.mutant ? 7 : 9)*RS, col = L.mutant ? '#ff8a3a' : '#fc4340';
+      c.fillStyle = col; c.shadowColor = col; c.shadowBlur = 10;
+      c.beginPath(); c.moveTo(x, y - z); c.lineTo(x + z, y); c.lineTo(x, y + z); c.lineTo(x - z, y); c.closePath(); c.fill();
+    }
+    c.shadowBlur = 0;
+  }
+
+  // ---------------------------------------------------------------
   // LOOP
   // ---------------------------------------------------------------
   const clock = new THREE.Clock();
@@ -2937,9 +3239,12 @@
     { name:'WORMHOLE', game:'wormhole', type:'WORMHOLE RUN',
       obj:'REACH THE FAR END OF THE WORMHOLE BEFORE THE CLOCK RUNS OUT',
       tip:'STEER WITH WASD &nbsp;•&nbsp; STAY OFF THE WALLS &nbsp;•&nbsp; CRUISE WON\'T GET YOU THERE: BOOST (E) &nbsp;•&nbsp; HITS SLOW YOU DOWN' },
-    { name:'COLONY DEFENSE', brief:'PLANETFALL', part:'PART 1 OF 2', game:'trial', level:2, type:'PART 1 · PLANETFALL',
+    { name:'PLANETFALL', part:'PART 1 OF 2', game:'trial', level:2, type:'COLONY DEFENSE · PART 1',
       obj:'DESCEND TO THE SURFACE AND FOLLOW THE VALLEY TO THE COLONY',
       tip:'W CLIMBS, S DIVES &nbsp;•&nbsp; GO ROUND OR OVER THE ROCK &nbsp;•&nbsp; ANY CONTACT SCRAPES YOUR SHIELDS &nbsp;•&nbsp; RADAR SHOWS THE NEXT GATE' },
+    { name:'COLONY DEFENSE', part:'PART 2 OF 2', game:'defender', rounds:2, type:'COLONY DEFENSE · PART 2',
+      obj:'STOP THE LANDERS TAKING THE COLONISTS · TWO ROUNDS',
+      tip:'SHOOT A LANDER AND ITS COLONIST FALLS: FLY INTO THEM TO CATCH THEM &nbsp;•&nbsp; A LANDER THAT GETS AWAY BECOMES A MUTANT &nbsp;•&nbsp; WATCH THE RADAR' },
   ];
   const PLAYABLE = MISSIONS.filter(m => !m.soon).length;
   const RANKS = [[0,'CADET'],[3,'ENSIGN'],[6,'LIEUTENANT JG'],[9,'LIEUTENANT'],[12,'LT COMMANDER'],[15,'COMMANDER']];
@@ -3002,7 +3307,8 @@
     o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t+0.45);
   }
   function paintKeys(M){
-    const k = M.level === 2 && M.game === 'trial' ? [['TURN','MOUSE'], ['DODGE','A / D'], ['CLIMB · DIVE','W / S'], ['BOOST','E'], ['BRAKE','Q'], ['PAUSE','ESC']]
+    const k = M.game === 'defender' ? [['TURN','MOUSE'], ['DODGE','A / D'], ['CLIMB · DIVE','W / S'], ['THRUST','E'], ['FIRE','SPACE'], ['PAUSE','ESC']]
+      : M.level === 2 && M.game === 'trial' ? [['TURN','MOUSE'], ['DODGE','A / D'], ['CLIMB · DIVE','W / S'], ['BOOST','E'], ['BRAKE','Q'], ['PAUSE','ESC']]
       : M.game === 'wormhole' ? [['STEER','WASD'], ['LOOK BACK','C'], ['BOOST','E'], ['BRAKE','Q'], ['FIRE','SPACE'], ['PAUSE','ESC']] : [['DODGE','WASD'], ['TURN','L / R'], [M.game === 'trial' ? 'BOOST' : 'THRUST','E'], ['BRAKE','Q'], ['FIRE','SPACE'], ['PAUSE','ESC']];
     ov.keys.innerHTML = k.map(([a, b]) => '<div class="k"><i>' + a + '</i><b>' + b + '</b></div>').join('<div class="div"></div>');
   }
@@ -3204,9 +3510,10 @@
     ship.vy = clamp(ship.vy, -STRAFE_MAX, STRAFE_MAX);
     ship.pos.addScaledVector(ship.vel, dt);
     ship.pos.addScaledVector(right, ship.strafeV*dt);
-    if (pfOn()){ // Planetfall: climb and dive freely up to a ceiling; the ground and walls push back
-      ship.pos.y = Math.min(PF_CEIL, ship.pos.y + ship.vy*dt);
-      if (ship.pos.y >= PF_CEIL) ship.vy = Math.min(0, ship.vy);
+    if (pfWorld()){ // the planet: climb and dive freely up to a ceiling; the ground and walls push back
+      const ceil = gameMode === 'defender' ? DF_CEIL : PF_CEIL;
+      ship.pos.y = Math.min(ceil, ship.pos.y + ship.vy*dt);
+      if (ship.pos.y >= ceil) ship.vy = Math.min(0, ship.vy);
       pfGround(dt, flying);
     } else {
       ship.pos.y = clamp(ship.pos.y + ship.vy*dt, -ALT_MAX, ALT_MAX);
@@ -3224,7 +3531,7 @@
     camera.position.copy(ship.pos);
     camera.position.y += Math.cos(camT*0.22)*0.8 + shakeY;
     camera.position.addScaledVector(right, Math.sin(camT*0.3)*0.8 + shakeX);
-    camera.rotation.set((pfOn() ? ship.vy*0.006 - 0.04 : -ship.vy*0.004) + Math.sin(camT*0.09)*0.025*idleAmt,
+    camera.rotation.set((pfWorld() ? ship.vy*0.006 - 0.04 : -ship.vy*0.004) + Math.sin(camT*0.09)*0.025*idleAmt,
       ship.yaw + (keys.rear ? Math.PI : 0) + Math.sin(camT*0.06)*0.09*idleAmt, // slow look-around behind overlays
       Math.sin(camT*0.18)*0.015 - ship.strafeV*0.008 - clamp(turnFeel, -2.5, 2.5)*0.05);
     const fov = 58 + thrustAmt*(gameMode === 'trial' ? 9 : 8) - brakeAmt*3; // boost widens the view
@@ -3311,6 +3618,7 @@
 
     }
     if (mission === 'flying' || paused){ const sr = updateSaucers(dt, flying, best, bestDist); best = sr.best; bestDist = sr.bestDist; }
+    if (gameMode === 'defender'){ const dr = dfUpdate(dt, flying, best, bestDist); best = dr.best; bestDist = dr.bestDist; pfVisuals(camT); }
     lockTarget = best;
     updateShards(dt);
 
@@ -3374,7 +3682,7 @@
       }
     }
     if (banner > 0) banner -= dt;
-    if (missionDoneT > 0){ missionDoneT -= dt; if (missionDoneT <= 0){ if (gameMode === 'wormhole') finishWormhole(); else finishAsteroids(); } }
+    if (missionDoneT > 0){ missionDoneT -= dt; if (missionDoneT <= 0){ if (gameMode === 'wormhole') finishWormhole(); else if (gameMode === 'defender') finishDefender(); else finishAsteroids(); } }
 
     if (actx) updateEngine(thrustAmt, gameMode === 'wormhole' ? wh.spd / WH_MAX : ship.vel.length() / (gameMode === 'trial' ? TRIAL_MAX : MAX_SPEED));
     updateHud(dt, bestDist, turnFeel);
@@ -3405,6 +3713,7 @@
     const hl = hitsLeft();
     el.dist.textContent = trialOn ? 'MISSION ' + (curM + 1) + ' · GATE ' + Math.min(trial.next + 1, GATE_N) + '/' + GATE_N + ' · LAP ' + fmtTime(trial.lap + trial.penalty)
       : gameMode === 'wormhole' ? (wh.done ? 'WORMHOLE CLEARED' : missionTag() + ' · EXIT ' + whLeft())
+      : gameMode === 'defender' ? (missionDoneT > 0 ? 'MISSION COMPLETE' : waveBreak > 0 ? 'NEXT ROUND INCOMING' : missionTag() + ' · ' + dfLeft() + ' LANDERS · ' + dfAlive() + ' COLONISTS')
       : missionDoneT > 0 ? 'MISSION COMPLETE' : waveBreak > 0 ? 'NEXT ROUND INCOMING' : missionTag() + ' · ' + hl + (hl === 1 ? ' HIT' : ' HITS') + ' TO CLEAR';
     if (timeBump > 0){ timeBump -= dt; }
     el.time.style.filter = timeBump > 0 ? 'drop-shadow(0 0 8px #0bd5ed) brightness(1.4)' : '';
@@ -3445,6 +3754,20 @@
       else if (threats.ahead < 90) alert = 'DEBRIS AHEAD';
       else if (shield / SHIELD_MAX <= 1/3) { alert = 'SHIELDS CRITICAL'; }
     }
+    else if (gameMode === 'defender'){
+      if (df.note > 0 && df.noteCls === 'lost') { alert = 'COLONIST LOST'; cls = 'urgent'; }
+      else if (pf.scrapeNote > 0) { alert = 'TERRAIN IMPACT'; cls = 'urgent'; }
+      else if (pf.agl < 7) { alert = 'PULL UP'; cls = 'urgent'; }
+      else if (df.falling) { alert = 'COLONIST FALLING'; cls = 'urgent amber'; }
+      else if (df.lifting) { alert = 'ABDUCTION IN PROGRESS'; cls = 'urgent'; }
+      else if (df.mutantNear < 120) { alert = 'MUTANT INBOUND'; cls = 'urgent'; }
+      else if (df.note > 0) { alert = 'COLONIST RESCUED'; cls = 'steady info'; }
+      else if (banner > 0) { alert = 'ROUND CLEARED'; cls = 'steady info'; }
+      else if (df.edge) { alert = 'LEAVING THE COLONY'; cls = 'urgent amber'; }
+      else if (df.inbound > 0) { alert = 'LANDERS INBOUND'; }
+      else if (shield <= 0) { alert = 'SHIELDS DOWN'; cls = 'steady'; }
+      else if (shield / SHIELD_MAX <= 1/3) { alert = 'SHIELDS CRITICAL'; }
+    }
     else if (threats.ahead < 35) { alert = 'EVASIVE ACTION'; cls = 'urgent'; }
     else if (hostileBehind < 140) { alert = 'HOSTILE BEHIND'; cls = 'urgent'; }
     else if (threats.behind < 60) { alert = 'DEBRIS BEHIND'; cls = 'urgent'; }
@@ -3454,7 +3777,7 @@
     else if (shield <= 0) { alert = 'SHIELDS DOWN'; cls = 'steady'; }
     else if (shield / SHIELD_MAX <= 1/3) { alert = 'SHIELDS CRITICAL'; }
     if (alert && el.warning.textContent !== alert) el.warning.textContent = alert;
-    if (trialOn) updateTrialAdvice(dt); else if (gameMode === 'wormhole') updateWormholeAdvice(dt); else updateAdvice(dt, hl);
+    if (trialOn) updateTrialAdvice(dt); else if (gameMode === 'wormhole') updateWormholeAdvice(dt); else if (gameMode === 'defender') updateDefenderAdvice(dt); else updateAdvice(dt, hl);
     updateGateMarker();
     el.warning.className = 'abs' + (alert ? ' on ' + cls : '');
 
@@ -3471,7 +3794,7 @@
       el.lock.style.width = el.lock.style.height = size + 'px';
       el.lock.style.transform = 'translate(' + (sx - size/2).toFixed(1) + 'px,' + (sy - size/2).toFixed(1) + 'px)';
       el.lock.classList.add('on');
-      lockLabel.textContent = lockTarget.isSaucer ? 'HOSTILE' : 'LOCK';
+      lockLabel.textContent = lockTarget.isLander ? (lockTarget.mutant ? 'MUTANT' : 'LANDER') : lockTarget.isSaucer ? 'HOSTILE' : 'LOCK';
     } else {
       el.reticle.classList.remove('locked'); el.range.textContent = '---'; el.lock.classList.remove('on');
     }
@@ -3490,7 +3813,7 @@
 
     // side tapes: left = altitude (vertical dodge), right = sideways drift
     const wormOn = gameMode === 'wormhole'; // in the tube the tapes show where you sit across it
-    const alt = wormOn ? wh.oy * 8 : pfOn() ? clamp(pf.agl, 0, 200) : ship.pos.y * 5, lat = wormOn ? wh.ox * 8 : clamp((shipVel.dot(right)) * 5, -200, 200);
+    const alt = wormOn ? wh.oy * 8 : pfWorld() ? clamp(pf.agl, 0, 200) : ship.pos.y * 5, lat = wormOn ? wh.ox * 8 : clamp((shipVel.dot(right)) * 5, -200, 200);
     el.altL.style.top = (tapeY(alt) - 29.35).toFixed(1) + 'px';
     el.altR.style.top = (tapeY(lat) - 28.35).toFixed(1) + 'px';
     el.altLTxt.textContent = fmtM(alt);
@@ -3604,6 +3927,7 @@
     c.fillStyle = 'rgba(11,213,237,0.08)'; c.fill();
     c.beginPath(); c.arc(RC, RC, RR, 0, Math.PI*2); c.clip();
     if (gameMode === 'trial') drawRadarCourse(c);
+    if (gameMode === 'defender') drawRadarDefender(c);
     // rocks, rotated so your heading points up (time trial draws its own, threats only)
     for (const k of (gameMode === 'trial' ? [] : rocks)){
       if (!k.active) continue;

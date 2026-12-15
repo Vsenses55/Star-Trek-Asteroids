@@ -309,3 +309,25 @@
   Cards widened 244 → 280px (Orlando: WORMHOLE looked tight).
 - Open: rank thresholds still top out at 15 stars (21 possible now); the clock is tight with 9 gates — first lever if it
   feels unfair (TRIAL_START, PACE_SLACK, or the level's cruise).
+
+## Mission 8 — Colony Defense, Part 2 (2026-12-15)
+- First-person Defender over Kepler Colony, straight after Planetfall (mission 7 card is now "PLANETFALL", type
+  COLONY DEFENSE · PART 1; mission 8 "COLONY DEFENSE", PART 2 OF 2). Part 1's debrief: NEXT: PART 2 · COLONY DEFENSE.
+- New gameMode 'defender' (code block "COLONY DEFENSE" just above the main loop in src/v3/script.js). Uses Part 1's
+  planet (terrain, sky, ground/spire collisions via pfWorld()), the open-space flight model with free altitude (ceiling
+  230), phasers + reticle lock (LANDER / MUTANT label), saucer bolts, shields, hull damage and the fixed clock.
+- 12 colonists (ice stick figures with a glowing head) in a ring 54–70 out from the domes.
+- Landers (red saucers, 8-slot pool) spawn 200–250 out, 120–160 up, pick a free colonist, hover 22 above them, beam for
+  2.2 s, then lift (5–6/s). Shot while lifting → the colonist falls (gravity 9, max 16/s): fly within 8 to catch (+500,
+  back home), lands safely if dropped from ≤ 40 (+250), otherwise lost. Lifted to 95 above ground → colonist lost and the
+  lander becomes a mutant (orange, smaller, homes at 30/36, fires every ~1.4 s, leads shots). No free colonist → it roams
+  and fires. Landers fire every 4.2 s (round 2: 3.2), ram = −60 (mutant −70). Kill = 150 (double while thrusting).
+- Rounds: 1 = 8 landers in pairs every 7 s (speed 21); 2 = 12 in threes every 5.5 s (speed 25). Fixed clock 01:14:03 each.
+  Cleared = every lander and mutant down → leftover time + 100 per colonist alive, +60 shield, repair. Fail: OUT OF TIME,
+  HULL BREACH, COLONY LOST (no colonists left). Stars: 3 = ≤1 hit and none lost; 2 = ≤3 hits and ≤2 lost.
+- Soft edge 320 from the colony (pushed back; LEAVING THE COLONY alert, radar ring turns amber).
+- HUD: under the clock MISSION 8 · ROUND n/2 · N LANDERS · N COLONISTS; alerts COLONIST LOST / COLONIST FALLING /
+  ABDUCTION IN PROGRESS (+ a two-tone alarm) / MUTANT INBOUND / COLONIST RESCUED / ROUND CLEARED / LEAVING THE COLONY /
+  LANDERS INBOUND; advice line gives a bearing (DEAD AHEAD / TO YOUR LEFT / RIGHT / BEHIND YOU). Radar = scanner (range 330).
+- The colony's beacon (light column + glow) is hidden in Part 2.
+- Debrief title COLONY SAVED. Open: ranks still top out at 15 stars (24 possible now); smart bomb / hyperspace not done.

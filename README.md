@@ -31,7 +31,8 @@ browser (`localStorage`, key `stta.campaign`). **RESET PROGRESS** (bottom right 
 | 4 | Pincer | Asteroids · round 3 | Clear a pincer attack from three sides |
 | 5 | Hostile Contact | Asteroids · rounds 4–5 | Clear two rounds with saucers in the field |
 | 6 | Wormhole | Wormhole run | Reach the far end of the tube before the clock runs out |
-| 7 | Colony Defense · Part 1: Planetfall | Planet ring run | Descend to the surface and fly the valley gates to the colony |
+| 7 | Planetfall (Colony Defense · Part 1) | Planet ring run | Descend to the surface and fly the valley gates to the colony |
+| 8 | Colony Defense (Part 2) | First-person Defender | Stop the landers taking the colonists · two rounds |
 
 - **Flow:** map → briefing (objective, tip, controls) → mission → debrief
   (1–3 stars, stats, promotions) → next mission. Failing offers TRY AGAIN or the map; Esc on the pause screen
@@ -63,6 +64,16 @@ browser (`localStorage`, key `stta.campaign`). **RESET PROGRESS** (bottom right 
 - W / S climb and dive freely. The ground, canyon walls, rock spurs, spires and arches all scrape your shields.
 - After the last gate a short scene plays over the colony (click, Enter or Space skips it) — it sets up Part 2, the
   Defender-style colony mission (coming soon).
+
+### Colony Defense rules (mission 8, Part 2)
+
+- Classic *Defender*, first person, over the colony from Part 1. Turn with the mouse, thrust with E, W / S climb and dive.
+- Landers drop out of the sky, hover over a colonist, beam them up and lift them away. Shoot a lander and its colonist
+  falls: fly into them to catch them (+500), or they land safely if dropped low (+250). Dropped from too high, they're lost.
+- A lander that gets its colonist to the top becomes a fast orange **mutant** that hunts you.
+- Two rounds, each on the fixed clock. Clear every lander and mutant to clear the round. Lose every colonist and the
+  colony is lost. Stars: 3 = at most one hit and no colonists lost; 2 = at most three hits and two colonists lost.
+- The radar is your scanner: colonists (red while being taken), landers (red), mutants (orange), the colony's edge.
 
 ### Asteroids rules (missions 3–5)
 
