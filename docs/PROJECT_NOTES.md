@@ -10,6 +10,9 @@
   Same HUD/assets; new flight model, splitting rocks, rounds, radar, line-art rocks/planets, hostile saucers.
   Live link: https://claude.ai/artifact/WgxyztaBcZkDWY2wQPCgTH
   v2 is kept so we can revert if v3 doesn't work out.
+- GitHub repo: https://github.com/Vsenses55/Star-Trek-Asteroids (local copy: ~/Visual Senses Projects/star-trek-asteroids).
+  index.html = v3, versions/ = v2 + v1, src/, assets/, build.py, docs/. `python3 build.py` rebuilds index.html and
+  versions/v2-flythrough.html from src/. Live on GitHub Pages (main, root): https://vsenses55.github.io/Star-Trek-Asteroids/
 - Both standalone files load the Adobe Fonts kit for Eurostile Extended; the live links can't (CSP),
   so they show the Michroma fallback.
 
@@ -68,6 +71,17 @@
     CLICK TO RESUME.
   - Fail: score · "MISSION FAILED" (red) · reason (OUT OF TIME / HULL BREACH) / "ROUND ONE" (+ "• 2 ROUNDS CLEARED"
     only if >0) · CLICK TO TRY AGAIN (the mock says RESUME, but there's nothing to resume after a failure).
+- Start screen shows SCORE 0 too (2026-10-17, Orlando).
+- Button (Figma Meter 2276:979, re-checked 2026-10-17): 532.24×120.96 at 694.64,584, r63.36, 6px ring pale ice→cyan,
+  rgba(0,0,0,.6) fill, inner glow inset 0 0 20px 10px rgba(137,230,241,.6). Motion: idle = breathing outer glow (3.2 s),
+  a white glint circling the ring (6 s, conic gradient on an @property angle), a light sweep across the face (4.8 s);
+  hover = brighter ring, wider glow, chevrons slide in and pulse, glint 1.6 s, text glow, +4% tracking; press = scale .975.
+  Detail pass (2026-12-15, Orlando's reference): dark teal glass fill with a fine 135° line pattern (1px ice at 5.5%
+  every 6px); 1px hairline outline (glint still travels round it); bright 4px cyan crescents on both rounded ends
+  ("corner highlights", brighter on hover); softer inner glow. Idle/hover motion unchanged. Applies to every overlay button.
+- Live backdrop behind overlays (2026-10-17): the scene keeps moving while paused — planets spin, distant stars wheel
+  slowly, rocks keep tumbling (in place), camera keeps its sway plus a slow look-around that eases in/out over ~1 s.
+  Gameplay time stays frozen. Overlay and HUD cross-fade (.45 s) on pause/resume.
 - Not in the key bar (Figma has 6 slots): mouse turning, Shift for thrust, C look back, M sound, L rock style.
 
 ## v3 — 360° classic Asteroids, first person
@@ -179,10 +193,21 @@
 - W/E compass: arc static, pointer rides the arc (±22°).
 - Reticle + range to locked target; red LOCK (or HOSTILE) brackets track it.
 - Tapes ±200M, labels 200/100/0/100/200 (Figma had all 200 placeholders).
-- Ship outline stationary (Orlando's call); flashes red on impact. 2× PNG export (vector was 3.5MB).
+- Ship outline stationary (Orlando's call); flashes red on impact.
+  v3 hull damage (2026-10-10): the outline is split into 4 sections — aft (left third), bridge (middle), nose (right
+  28%), lower pod (bottom 32%). A hit lights the section facing it (front → nose, behind → aft, below → pod,
+  sides/above → bridge) and leaves it damaged: 1 amber, 2 orange flicker, 3 red glitch (max). Clearing a round repairs
+  one level everywhere; a new mission repairs all.
+- Full-window space (2026-10-25, Orlando): top/bottom bezels removed. The three.js canvas fills the whole browser
+  window (camera aspect = window aspect, pixel count capped ~3.7M); the HUD keeps the fixed 1920×1080 stage, scaled
+  with the margin below and centred on top. Scrim, vignette, hit and phaser flashes are full-window. 3D→HUD mapping
+  uses the window size in stage pixels (VW/VH: ndcX/ndcY/inView). Clicks anywhere in the window engage/fire.
+- Presentation margin (2026-10-10): the 1920×1080 stage is fitted inside a 16–48px margin (≈2.5% of window width),
+  so it never runs edge to edge. 2× PNG export (vector was 3.5MB).
 - Shield 257 + 17-segment-per-side meter in the Figma lit/unlit colors (v3 behaviour above).
 - Figma's hidden "Thrust" slot reused as SCORE; mirrored bottom-right as PHASERS charge.
-- 3D starfield of ~1,400–1,500 round points + fixed-pixel distant layers.
+- 3D starfield of ~1,400–1,500 round points + fixed-pixel distant layers. Since 2026-12-14 the near-star volume is
+  crisp fixed 2px points (Orlando disliked the big blurred glow balls the old distance-scaled soft sprites made up close).
 - Phasers: hold to auto-fire, twin alternating orange beams, impact flare, synthesized Web Audio sfx.
   Rapid fire (2026-12-14, Orlando: firing felt too limited against Mission 5's swarm): holding the trigger spins the
   phasers up over 0.7 s from ~4 shots/s (0.24 s gap, 10% charge) to ~11/s (0.09 s gap, 5% charge); tap or release drops
@@ -190,7 +215,39 @@
   shots (was 18); a full charge is ~17 shots in the first 2 s (was 9). Shots get shorter and quieter as the stream speeds up.
   Tuning constants FIRE_GAP_*, FIRE_COST_*, FIRE_RAMP, RECHARGE_* sit next to `let score = …` in src/v3/script.js.
 
+## Campaign — Shuttlecraft Certification (2026-11-28, Orlando)
+- Idea (Orlando): build continuity between the two games and make them mission-oriented: the Time Trial (2 courses,
+  built in another session on 2026-11-11/12 inside the v3 engine) teaches flying and shooting, then Asteroids, then
+  future games in turn. Voice briefings were tried (browser speech) and removed the same day at Orlando's request — no audio narration.
+- The game opens on a mission map (replaces the ASTEROIDS / TIME TRIAL picker). Missions unlock in order:
+  1 Flight Check (time trial course 1) · 2 Hostile Run (course 2, saucers) · 3 The Belt (asteroids round 1) ·
+  4 Pincer (round 3) · 5 Hostile Contact (rounds 4–5, two rounds) · 6 Wormhole (added 2026-12-14, see below).
+- Flow: map → briefing (MISSION 0N OF 05 label, mission name as the title, objective + tip, key bar, MISSION MAP
+  link) → play → debrief (stars, stats, promotion or
+  "NEXT: …", NEXT MISSION / MISSION MAP) or MISSION FAILED (TRY AGAIN restarts at once, or MISSION MAP).
+  Pause screen has ABORT · MISSION MAP.
+- Ratings ("stars"): since 2026-12-14 a sci-fi ring marker from Orlando's reference instead of a star shape — a ring
+  split into 4 arcs (ice → cyan gradient); earned = lit ring + solid cyan core, ring turns slowly; not earned = the
+  ring alone at 40%. Debrief ring stroke 2, core r5.5 (of 40). Mission cards use a mini version: thin solid ring (no
+  dashes) on every marker, solid core when earned, in one row centred with the COMPLETE / READY word (2026-12-14).
+  Each marker SVG has its own gradient id (a shared id left rings unstroked when the first copy was hidden).
+  (Before: solid star, no outline, 2026-11-29.)
+- Mission panel (2026-12-14, Orlando's reference): briefing, debrief and failed screens open with a framed bar in the
+  key-bar style at the top (centre, y96): "MISSION N:" (Orbitron 500 16px cyan) over the mission name (Orbitron 800
+  30px white), a divider, then three detailed 52px markers — dark well with a faint cyan inner edge, ring split into
+  4 arcs (ice → cyan) with a soft glow, glowing cyan core when earned; same ring for earned and not. Shown only on the
+  mission-complete debrief (markers pop in one by one with a chime); briefing keeps "MISSION 0N OF 05" and the failed
+  screen "MISSION 0N · NAME" as plain labels (Orlando, 2026-12-14). 1 for finishing; 2 = ≤3 hits taken (and ≤2 missed gates in time trials); 3 = ≤1 hit and no missed gates.
+- Rank from total stars (max 15): Cadet 0 · Ensign 3 · Lieutenant JG 6 · Lieutenant 9 · Lt Commander 12 · Commander 15.
+- Progress in localStorage `stta.campaign` ({unlocked, stars[]}); RESET PROGRESS on the map (two clicks).
+- Map design is a placeholder in the overlay style (cards in a row, selected card pulses; the progress line behind
+  the cards was removed 2026-12-14 at Orlando's request); no Figma
+  frame for it yet. Mission list = `MISSIONS` near the end of src/v3/script.js.
+- Live link (v3, same URL as before): https://claude.ai/artifact/WgxyztaBcZkDWY2wQPCgTH (updated 2026-12-15: button detail + Mission 6).
+
 ## Open ideas / next steps
+- Campaign: Figma design for the mission map / briefing / debrief; the next game for
+  mission 6 (ring run / race); tune mission 5 (two rounds of 49 + 56 hits may be steep).
 - Playtest the homing rocks: too much / too little pressure? Levers: top speeds, turn rates, approach-angle spread,
   rocks per round, ram damage, shield top-up between rounds.
 - Playtest v3 vs v2 and pick a direction; confirm line art and drop the L toggle.
