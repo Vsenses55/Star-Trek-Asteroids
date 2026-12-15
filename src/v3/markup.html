@@ -318,7 +318,7 @@
   #map-sub{ position:absolute; left:50%; top:338px; transform:translateX(-50%); font-family:var(--f-num); font-weight:500; font-size:20px;
     letter-spacing:.08em; color:#fff; white-space:nowrap; text-box:trim-both cap alphabetic; }
   #map-sub b{ color:var(--cyan); font-weight:700; }
-  #map-cards{ position:absolute; left:172px; top:396px; width:1576px; height:278px; padding:14px 40px; /* 5 full cards: 5×280 + 4×24 = 1496 + 2×40 padding */ display:flex; gap:24px; pointer-events:auto;
+  #map-cards{ position:absolute; left:172px; top:356px; width:1576px; height:358px; padding:54px 40px; /* 5 full cards: 5×280 + 4×24 = 1496 + 2×40 padding; 54px above/below so the selected card's glow isn't clipped (cards stay at y410) */ display:flex; gap:24px; pointer-events:auto;
     overflow-x:auto; overflow-y:hidden; scroll-behavior:smooth; scrollbar-width:none; scroll-snap-type:x mandatory; scroll-padding:0 40px;
     -webkit-mask:linear-gradient(90deg, transparent 0, transparent 28px, #000 36px, #000 calc(100% - 36px), transparent calc(100% - 28px));
     mask:linear-gradient(90deg, transparent 0, transparent 28px, #000 36px, #000 calc(100% - 36px), transparent calc(100% - 28px)); }
