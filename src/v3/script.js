@@ -101,15 +101,15 @@
     const glow = new THREE.Mesh(new THREE.SphereGeometry(R, 48, 32), new THREE.ShaderMaterial({
       uniforms:{ c:{ value:col }, k:{ value:o.opacity } },
       vertexShader:'varying vec3 vN; varying vec3 vV; void main(){ vec4 mv = modelViewMatrix*vec4(position,1.); vN = normalize(normalMatrix*normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix*mv; }',
-      fragmentShader:'uniform vec3 c; uniform float k; varying vec3 vN; varying vec3 vV; void main(){ float f = 1.-max(dot(vN,vV),0.); float l = max(dot(vN, normalize(vec3(-.55,.6,.55))), 0.); float a = pow(f,2.2)*1.1 + pow(f,6.)*0.45 + l*l*0.28 + 0.05; gl_FragColor = vec4(c*a*k*1.6, 1.); }',
+      fragmentShader:'uniform vec3 c; uniform float k; varying vec3 vN; varying vec3 vV; void main(){ float f = 1.-max(dot(vN,vV),0.); float l = max(dot(vN, normalize(vec3(-.55,.6,.55))), 0.); float a = pow(f,3.)*0.16 + l*l*0.06 + 0.02; gl_FragColor = vec4(c*a*k*1.6, 1.); }',
       transparent:true, depthWrite:false, blending:A, fog:false }));
     // surface dots: fibonacci lattice, lightly jittered, random brightness
-    const nd = Math.round(Math.min(2600, 0.11*R*R)), dp = new Float32Array(nd*3), dc = new Float32Array(nd*3);
+    const nd = Math.round(Math.min(5200, 0.2*R*R)), dp = new Float32Array(nd*3), dc = new Float32Array(nd*3);
     for (let i=0;i<nd;i++){
       const y = 1 - (i+0.5)/nd*2, r = Math.sqrt(1-y*y), th = i*2.399963 + (rnd()-0.5)*0.35;
       const v = new THREE.Vector3(Math.cos(th)*r, y + (rnd()-0.5)*0.012, Math.sin(th)*r).normalize().multiplyScalar(R*1.003);
       dp.set([v.x, v.y, v.z], i*3);
-      const b = 0.35 + Math.pow(rnd(), 2.0)*1.0, cc = col.clone().lerp(ice, rnd()*0.55).multiplyScalar(b);
+      const b = 0.4 + Math.pow(rnd(), 1.8)*0.9, cc = col.clone().lerp(ice, rnd()*0.55).multiplyScalar(b);
       dc.set([cc.r, cc.g, cc.b], i*3);
     }
     const dg = new THREE.BufferGeometry(); dg.setAttribute('position', new THREE.BufferAttribute(dp,3)); dg.setAttribute('color', new THREE.BufferAttribute(dc,3));
@@ -145,7 +145,7 @@
     const spin = new THREE.Group(); spin.add(fill); spin.add(dots); spin.add(glow);
     spin.rotation.z = o.axisTilt || 0;
     shell.rotation.z = (o.axisTilt || 0)*0.6 + 0.3;
-    g.add(halo); g.add(spin); g.add(shell);
+    g.add(spin); g.add(shell); // halo sprite dropped (Orlando: the glow shouldn't define the shape)
     g.position.copy(o.pos);
     g.userData = { spin, shell, rim:null, speed:o.spinSpeed || 0.02 };
     sky.add(g);
