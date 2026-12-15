@@ -321,7 +321,7 @@
      (same treatment as the overlay button). No border. Hover / selected pulse / locked kept. */
   .mcard{ position:relative; flex:0 0 244px; height:250px; border-radius:26px; overflow:hidden;
     background:linear-gradient(rgba(36,63,66,.2), rgba(36,63,66,.2)), rgba(0,8,13,.9); /* Figma tint over a dark base so the scene doesn't show through */
-    box-shadow:0 0 4px 4px rgba(11,213,237,.15), inset 0 6.5px 0 rgba(60,230,251,.6), inset 0 0 28px 9px rgba(0,111,124,.7);
+    box-shadow:0 0 4px 4px rgba(11,213,237,.15), inset 0 6.5px 0 rgba(60,230,251,.6), inset 0 0 24px 6px rgba(0,111,124,.5);
     padding:28px 22px 26px; display:flex; flex-direction:column; gap:14px; cursor:pointer; transition:box-shadow .25s, transform .2s, opacity .25s; }
   .mcard > *{ position:relative; z-index:2; }
   .mcard::before{ content:""; position:absolute; inset:0; border-radius:inherit; z-index:1; pointer-events:none;
@@ -330,10 +330,8 @@
                  linear-gradient(180deg, #000 0, transparent 34px, transparent calc(100% - 34px), #000 100%);
     mask:linear-gradient(90deg, #000 0, transparent 34px, transparent calc(100% - 34px), #000 100%),
          linear-gradient(180deg, #000 0, transparent 34px, transparent calc(100% - 34px), #000 100%); }
-  .mcard::after{ content:""; position:absolute; left:50%; bottom:1.3px; width:116px; height:7px; transform:translateX(-50%) scaleY(-1) rotate(180deg);
-    z-index:1; pointer-events:none; opacity:.55; background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 11' preserveAspectRatio='none'%3E%3Cpath d='M180 11C175.343 11 170.873 10.375 167.578 9.26362L146.791 2.25044C142.521 0.809676 136.727 0 130.689 0H49.3143C43.2734 0 37.4829 0.809676 33.2124 2.25044L12.4251 9.26362C9.12751 10.375 4.66032 11 0 11' fill='%23D1FAFF'/%3E%3C/svg%3E") center/100% 100% no-repeat; }
   .mcard:hover{ transform:translateY(-3px);
-    box-shadow:0 0 6px 5px rgba(11,213,237,.26), 0 0 24px rgba(11,213,237,.22), inset 0 6.5px 0 rgba(127,240,252,.85), inset 0 0 30px 10px rgba(0,130,145,.75); }
+    box-shadow:0 0 6px 5px rgba(11,213,237,.26), 0 0 24px rgba(11,213,237,.22), inset 0 6.5px 0 rgba(127,240,252,.85), inset 0 0 26px 7px rgba(0,130,145,.55); }
   .mcard .num{ font-family:var(--f-num); font-weight:700; font-size:15px; letter-spacing:.18em; color:var(--cyan); background:none; filter:none; -webkit-text-fill-color:currentColor; }
   .mcard .name{ font-family:var(--f-ext); font-weight:var(--ext-w); font-size:25px; line-height:1.05; letter-spacing:-0.03em; color:#fff; min-height:54px; } /* 25px so WORMHOLE fits inside the rounded card */
   .mcard .type{ font-family:var(--f-num); font-weight:500; font-size:12px; letter-spacing:.1em; white-space:nowrap; color:var(--ice); opacity:.7; }
@@ -341,14 +339,14 @@
   .mcard .foot{ margin-top:auto; display:flex; align-items:center; justify-content:space-between; min-height:22px; }
   .mcard .stars{ display:flex; align-items:center; gap:10px; }
   .mcard .state{ font-family:var(--f-num); font-weight:800; font-size:11px; letter-spacing:.16em; color:var(--cyan); line-height:1; text-box:trim-both cap alphabetic; }
-  .mcard.sel{ box-shadow:0 0 0 1px rgba(11,213,237,.8), 0 0 26px rgba(11,213,237,.45), inset 0 6.5px 0 rgba(127,240,252,.9), inset 0 0 30px 10px rgba(0,130,145,.8);
+  .mcard.sel{ box-shadow:0 0 0 1px rgba(11,213,237,.8), 0 0 26px rgba(11,213,237,.45), inset 0 6.5px 0 rgba(127,240,252,.9), inset 0 0 26px 7px rgba(0,130,145,.6);
     animation:cardPulse 2.6s ease-in-out infinite; }
-  .mcard.locked{ cursor:not-allowed; box-shadow:0 0 4px 4px rgba(11,213,237,.06), inset 0 6.5px 0 rgba(60,230,251,.28), inset 0 0 28px 9px rgba(0,111,124,.35); }
-  .mcard.locked > *, .mcard.locked::after{ opacity:.4; }
-  .mcard.locked:hover{ transform:none; box-shadow:0 0 4px 4px rgba(11,213,237,.06), inset 0 6.5px 0 rgba(60,230,251,.28), inset 0 0 28px 9px rgba(0,111,124,.35); }
+  .mcard.locked{ cursor:not-allowed; box-shadow:0 0 4px 4px rgba(11,213,237,.06), inset 0 6.5px 0 rgba(60,230,251,.28), inset 0 0 24px 6px rgba(0,111,124,.25); }
+  .mcard.locked > *{ opacity:.4; }
+  .mcard.locked:hover{ transform:none; box-shadow:0 0 4px 4px rgba(11,213,237,.06), inset 0 6.5px 0 rgba(60,230,251,.28), inset 0 0 24px 6px rgba(0,111,124,.25); }
   .mcard.locked .state{ color:var(--ice); }
   .mcard.soon .name{ color:var(--ice); }
-  @keyframes cardPulse{ 50%{ box-shadow:0 0 0 1px var(--cyan), 0 0 40px rgba(11,213,237,.6), inset 0 6.5px 0 rgba(160,245,255,1), inset 0 0 34px 12px rgba(0,150,166,.85); } }
+  @keyframes cardPulse{ 50%{ box-shadow:0 0 0 1px var(--cyan), 0 0 40px rgba(11,213,237,.6), inset 0 6.5px 0 rgba(160,245,255,1), inset 0 0 30px 9px rgba(0,150,166,.65); } }
   /* rating markers. Debrief (.star): ring split into 4 arcs, ice → cyan; earned = lit ring (turning slowly) + solid
      core, not earned = the ring dimmed. Mission cards (.star.mini): thin solid ring; earned = solid core inside. */
   .star{ width:30px; height:30px; display:block; overflow:visible; }
