@@ -104,7 +104,7 @@
       fragmentShader:'uniform vec3 c; uniform float k; varying vec3 vN; varying vec3 vV; void main(){ float f = 1.-max(dot(vN,vV),0.); float l = max(dot(vN, normalize(vec3(-.55,.6,.55))), 0.); float a = pow(f,3.)*0.16 + l*l*0.06 + 0.02; gl_FragColor = vec4(c*a*k*1.6, 1.); }',
       transparent:true, depthWrite:false, blending:A, fog:false }));
     // surface dots: fibonacci lattice, lightly jittered, random brightness
-    const nd = Math.round(Math.min(5200, 0.2*R*R)), dp = new Float32Array(nd*3), dc = new Float32Array(nd*3);
+    const nd = Math.round(Math.min(2000, 0.08*R*R)), dp = new Float32Array(nd*3), dc = new Float32Array(nd*3);
     for (let i=0;i<nd;i++){
       const y = 1 - (i+0.5)/nd*2, r = Math.sqrt(1-y*y), th = i*2.399963 + (rnd()-0.5)*0.35;
       const v = new THREE.Vector3(Math.cos(th)*r, y + (rnd()-0.5)*0.012, Math.sin(th)*r).normalize().multiplyScalar(R*1.003);
@@ -116,7 +116,7 @@
     const dots = new THREE.Points(dg, new THREE.PointsMaterial({ size: R > 60 ? 2.5 : 1.8, sizeAttenuation:false, map:_dotTex, vertexColors:true,
       transparent:true, opacity:Math.min(1, o.opacity*1.7), depthWrite:false, blending:A, fog:false }));
     // outer plexus shell: nodes in a thin shell, each linked to its nearest neighbours
-    const nn = Math.round(Math.min(380, 2.4*R + 24)), nodes = [];
+    const nn = Math.round(Math.min(300, 1.8*R + 20)), nodes = [];
     for (let i=0;i<nn;i++){
       const u = rnd()*2-1, th = rnd()*Math.PI*2, r = Math.sqrt(1-u*u), rr = R*(1.04 + Math.pow(rnd(),1.6)*0.26);
       nodes.push(new THREE.Vector3(Math.cos(th)*r*rr, u*rr, Math.sin(th)*r*rr));
