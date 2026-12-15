@@ -1,6 +1,7 @@
 # Star Trek Asteroids — Flight Sim HUD
 
-A first-person, 360° take on classic *Asteroids*, played through a starship viewscreen HUD designed in Figma.
+A first-person, 360° take on classic *Asteroids* (plus time trials, a wormhole run and a descent onto a planet), played
+through a starship viewscreen HUD designed in Figma.
 Single-file HTML + three.js — no install, no build step needed to play.
 
 **Play:** open `index.html` in a browser (Chrome recommended), pick a mission on the map and click **LAUNCH**.
@@ -10,7 +11,7 @@ Single-file HTML + three.js — no install, no build step needed to play.
 | Action | Keys |
 |---|---|
 | Turn | Mouse (pointer lock) or ← / → |
-| Dodge | W A S D (and ↑ / ↓) |
+| Dodge | W A S D (and ↑ / ↓) — in mission 7, W / S climb and dive |
 | Thrust / Brake | Shift or E / Q |
 | Fire phasers | Click or Space (hold to auto-fire) |
 | Look back | Hold C |
@@ -29,7 +30,8 @@ browser (`localStorage`, key `stta.campaign`). **RESET PROGRESS** (bottom right 
 | 3 | The Belt | Asteroids · round 1 | Clear every rock |
 | 4 | Pincer | Asteroids · round 3 | Clear a pincer attack from three sides |
 | 5 | Hostile Contact | Asteroids · rounds 4–5 | Clear two rounds with saucers in the field |
-| 6 | Coming soon | Next game | — |
+| 6 | Wormhole | Wormhole run | Reach the far end of the tube before the clock runs out |
+| 7 | Colony Defense · Part 1: Planetfall | Planet ring run | Descend to the surface and fly the valley gates to the colony |
 
 - **Flow:** map → briefing (objective, tip, controls) → mission → debrief
   (1–3 stars, stats, promotions) → next mission. Failing offers TRY AGAIN or the map; Esc on the pause screen
@@ -53,6 +55,14 @@ browser (`localStorage`, key `stta.campaign`). **RESET PROGRESS** (bottom right 
 - Rocks don't hunt you here; they're a fixed field around the course. Hitting one still drains shields.
 - Course 2 adds red hostile saucers that ride ahead of you, weave and fire back. Shoot one down for +2 s.
 - Best times are kept per course.
+
+### Planetfall rules (mission 7, Part 1 of Colony Defense)
+
+- Same clock rules as the time trials, but 9 gates spread down a wireframe valley and canyon, and no arrow rails: the
+  gate tag, edge pointer and radar show the way.
+- W / S climb and dive freely. The ground, canyon walls, rock spurs, spires and arches all scrape your shields.
+- After the last gate a short scene plays over the colony (click, Enter or Space skips it) — it sets up Part 2, the
+  Defender-style colony mission (coming soon).
 
 ### Asteroids rules (missions 3–5)
 

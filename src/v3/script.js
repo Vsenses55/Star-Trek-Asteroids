@@ -177,8 +177,9 @@
     makeWirePlanet({ radius:95, color:0x0bd5ed, opacity:0.45, axisTilt:-0.5,
       pos:new THREE.Vector3(620, -60, 760), spinSpeed:0.02 }),
   ];
+  const extraPlanets = []; // Planetfall's sky (see PLANETFALL)
   function updatePlanets(dt){
-    for (const p of planets){
+    for (const p of planets.concat(extraPlanets)){
       p.userData.spin.rotation.y += p.userData.speed*dt;
       if (p.userData.shell) p.userData.shell.rotation.y -= p.userData.speed*0.6*dt; // network shell drifts the other way
       if (p.userData.rim) p.userData.rim.quaternion.copy(camera.quaternion).multiply(_rimFix);
@@ -599,6 +600,7 @@
   window.addEventListener('keydown', e => {
     const k = keyMap[e.key] || codeMap[e.code];
     if (paused && overlayKey(e)) return; // map / briefing / debrief keys (see CAMPAIGN)
+    if (pf.outro >= 0 && !paused && (e.key === 'Enter' || e.code === 'Space')){ pf.skip = true; e.preventDefault(); return; } // skip the ending
     if (k){ keys[k] = true; e.preventDefault(); }
     if (e.code === 'Space'){ e.preventDefault(); if (!e.repeat){ firing = true; fireQueued = true; } }
     if (e.key === 'm' || e.key === 'M') toggleMute();
@@ -740,6 +742,7 @@
   // no preventDefault: it would stop the frame from taking keyboard focus
   viewportEl.addEventListener('pointerdown', () => { // whole window, not just the HUD stage
     if (!engaged || paused){ if (ovState === 'brief' || ovState === 'pause') engage(); return; }
+    if (pf.outro >= 0){ pf.skip = true; return; } // skip the Planetfall ending
     if (document.pointerLockElement !== stage) lockPointer();
     firing = true; fireQueued = true;
   });
@@ -1086,8 +1089,13 @@
     saucerAlert = 0; advText = ''; advPri = 99; advHold = 0;
     setTrialVisible(gameMode === 'trial');
     whGroup.visible = gameMode === 'wormhole'; stage.classList.toggle('mode-wormhole', gameMode === 'wormhole');
-    for (const pl of planets) pl.visible = gameMode !== 'wormhole'; // inside the tube: just the tube and the stars
-    scene.fog.density = gameMode === 'wormhole' ? WH_FOG : 0.0042;
+    const planetOn = pfOn(); // Planetfall: terrain + its own sky; no open-space planets or near-star volume
+    pfGroup.visible = planetOn; dust.visible = !planetOn; pf.agl = 99; pf.scrapeNote = 0; pf.ahead = Infinity;
+    if (pf.outro >= 0){ pf.outro = -1; pfEndOutro(); }
+    for (const r of [railGlow, railL, railR]) r.visible = !planetOn; // Planetfall: no leading arrows (Orlando 2026-12-15)
+    for (const pl of extraPlanets) pl.visible = planetOn;
+    for (const pl of planets) pl.visible = gameMode !== 'wormhole' && !planetOn; // inside the tube: just the tube and the stars
+    scene.fog.density = gameMode === 'wormhole' ? WH_FOG : planetOn ? PF_FOG : 0.0042;
     if (gameMode === 'trial'){ saucerTimer = Infinity; startTrial(); }
     else if (gameMode === 'wormhole'){ saucerTimer = 24; startWormhole(); }
     else { wave = MISSIONS[curM].start || 1; saucerTimer = 35; startWave(wave); }
@@ -1122,7 +1130,7 @@
   let gameMode = 'asteroids';
   try { if (localStorage.getItem('stta.mode') === 'trial') gameMode = 'trial'; } catch(e){}
   const TEAL = new THREE.Color(0x0bd5ed), AMBER = new THREE.Color(0xffc04a), RED = new THREE.Color(0xfc4340), ICE = new THREE.Color(0xd1faff);
-  const GATE_N = 20, GATE_R = 18; // gate radius = the outer arcs of the HUD brackets = the pass-through radius
+  const GATE_MAX = 20, GATE_R = 18; let GATE_N = GATE_MAX; // a level can use fewer gates (Planetfall: 9) // gate radius = the outer arcs of the HUD brackets = the pass-through radius
   // gates sit this far above the racing line, so the arrow rails (RAIL_Y below the line) run through their lower half
   // and you can fly anywhere from just above the arrows up through the middle and still make it
   const GATE_LIFT = 6;
@@ -1138,6 +1146,301 @@
   const _cTan = new THREE.Vector3(), _cRight = new THREE.Vector3(), _cUp = new THREE.Vector3(), _col = new THREE.Color();
   const trialGroup = new THREE.Group(); scene.add(trialGroup);
 
+  // ---------------------------------------------------------------
+  // PLANETFALL (mission 7) — the time-trial engine on a planet: you start high in the sky, follow the gates down into a
+  // line-art mountain valley, fly it into a narrowing canyon and finish over a colony (the lead-in to the Defender-style
+  // colony mission). Same gates, rails, boost and clock rules as the time trials. The terrain is the hazard: touching
+  // the ground or a canyon wall scrapes the shields. W / S climb and dive freely here (no ±40 band); the left tape reads
+  // height above the ground.
+  // ---------------------------------------------------------------
+  const PF_L = 3400, PF_FOG = 0.0036, PF_CEIL = 190, PF_CLEAR = 2.4, PF_SCRAPE = 30;
+  const pfStep = (a, b, x) => { const t = clamp((x - a)/(b - a), 0, 1); return t*t*(3 - 2*t); };
+  // the valley: centre line (meanders), canyon stretch, half-width of the flat floor. s = distance down-course (= -z)
+  const pfCx = s => 70*Math.sin(s*0.0019) + 35*Math.sin(s*0.0047 + 1.3);
+  const pfCanyon = s => pfStep(1900, 2100, s) * (1 - pfStep(2750, 2950, s));
+  const pfHalfW = s => { const b = 80 + 45*pfStep(3000, 3350, s); return b + (30 - b)*pfCanyon(s); };
+  const pfN = (x, z) => Math.sin(x*0.045 + z*0.013)*Math.cos(z*0.037 - x*0.02) + 0.5*Math.sin(x*0.11 - z*0.09);
+  // terrain in the way (2026-12-15, Orlando: "more terrain in the pathway"): spurs that reach out from one wall across
+  // most of the valley floor (go round the open side or climb over), and a full-width ridge before the canyon (climb)
+  const PF_SPURS = [[1000, -1], [1250, 1], [1500, -1], [1750, 1]]; // [s, the wall it grows from: -1 left, 1 right]
+  const PF_RIDGE = 1890;
+  function pfFeat(x, s){
+    const cx = pfCx(s), w = pfHalfW(s); let add = 0;
+    for (const [sc, sd] of PF_SPURS){
+      const gz = Math.exp(-Math.pow((s - sc)/30, 2)); if (gz < 0.01) continue;
+      const t = (x - cx)/w*sd; // 1 at the spur's own wall, -1 at the far wall
+      add = Math.max(add, 52*gz*pfStep(-0.3, 0.1, t)*(0.85 + 0.15*pfN(x*1.7, s*1.7)));
+    }
+    const gr = Math.exp(-Math.pow((s - PF_RIDGE)/35, 2));
+    if (gr > 0.01) add = Math.max(add, 30*gr*(0.9 + 0.1*pfN(x*2, s)));
+    return add;
+  }
+  function pfH(x, s){ return pfBase(x, s) + pfFeat(x, s); } // ground height
+  function pfBase(x, s){
+    const d = Math.abs(x - pfCx(s)), w = pfHalfW(s), k = pfCanyon(s);
+    const floor = 2 + 1.5*pfN(x*2, s*2);
+    if (d < w) return floor + Math.pow(d/w, 3)*6;
+    const e = d - w;
+    let h = floor + 6 + e*(0.8 + 1.4*k)*(0.8 + 0.3*pfN(x, s));
+    h += Math.max(0, pfN(x*0.6, s*0.6))*44*Math.min(1, e/45);
+    return Math.min(h, 170 + 25*pfN(x*0.3, s*0.3));
+  }
+  // the racing line: a long descent from the sky, a weave down the valley, then the canyon alternates low runs and
+  // climbs over the rises
+  // the line swings to the open side of each spur
+  const pfLineX = s => pfCx(s) + PF_SPURS.reduce((a, [sc, sd]) => a - sd*0.62*pfHalfW(sc)*Math.exp(-Math.pow((s - sc)/110, 2)), 0);
+  function pfCoursePts(){
+    const pts = [];
+    for (let s = 0; s <= PF_L; s += 50){
+      const k = pfCanyon(s), x = pfLineX(s);
+      let g = 0; for (let ds = -60; ds <= 60; ds += 15) g = Math.max(g, pfH(pfLineX(s + ds), s + ds)); // clear what's just ahead and behind
+      const valley = g + 19;
+      let y;
+      if (s < 800) y = 135 + (valley - 135)*pfStep(0, 800, s);
+      else if (k > 0.5) y = pfH(x, s) + (Math.floor(s/200) % 2 ? 14 : 34); // canyon: low under the big arches, high over the small one
+      else y = valley;
+      pts.push([x, y, -s]);
+    }
+    return pts;
+  }
+  const pfGroup = new THREE.Group(); pfGroup.visible = false; scene.add(pfGroup);
+  // terrain: one displaced grid, drawn as a near-black fill with every triangle edge on top (dim teal on the valley
+  // floor, cyan up the slopes, ice on the peaks). Fog fades it with distance like the rocks.
+  // terrain mesh (2026-12-15, Orlando: triangles looked stretched): a 7-unit grid whose inner points are jittered and
+  // whose cell diagonals alternate in a checkerboard, so it reads as an even low-poly surface, not a stretched grid
+  (() => {
+    const LEN = PF_L + 900, CELL = 7, NX = Math.round(800/CELL), NZ = Math.round(LEN/CELL), rnd = _rnd(7007);
+    const pos = new Float32Array((NX+1)*(NZ+1)*3), idx = [];
+    for (let j=0;j<=NZ;j++) for (let i=0;i<=NX;i++){
+      const edge = i === 0 || j === 0 || i === NX || j === NZ;
+      const x = -400 + i*CELL + (edge ? 0 : (rnd() - 0.5)*CELL*0.55);
+      const z = 300 - j*CELL + (edge ? 0 : (rnd() - 0.5)*CELL*0.55);
+      const v = (j*(NX+1) + i)*3; pos[v] = x; pos[v+1] = pfH(x, -z); pos[v+2] = z;
+    }
+    for (let j=0;j<NZ;j++) for (let i=0;i<NX;i++){
+      const a = j*(NX+1) + i, b = a + 1, c = a + NX + 1, d = c + 1;
+      if ((i + j) % 2) idx.push(a, c, b, b, c, d); else idx.push(a, c, d, a, d, b);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setIndex(idx);
+    const fill = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color:0x01070b, side:THREE.DoubleSide, polygonOffset:true, polygonOffsetFactor:1, polygonOffsetUnits:1 }));
+    const wg = new THREE.WireframeGeometry(geo), wp = wg.attributes.position, col = new Float32Array(wp.count*3);
+    const lo = new THREE.Color(0x05313b), c = new THREE.Color();
+    for (let i=0;i<wp.count;i++){
+      const t = clamp((wp.getY(i) - 3)/120, 0, 1);
+      c.copy(lo).lerp(TEAL, Math.min(1, t*1.6)); if (t > 0.6) c.lerp(ICE, (t - 0.6)/0.4);
+      col[i*3] = c.r; col[i*3+1] = c.g; col[i*3+2] = c.b;
+    }
+    wg.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    pfGroup.add(fill); pfGroup.add(new THREE.LineSegments(wg, new THREE.LineBasicMaterial({ vertexColors:true, transparent:true, opacity:0.85 })));
+  })();
+  // a dark ground disc under everything that follows you, so no stars show below the horizon past the terrain's edge
+  const pfDisc = new THREE.Mesh(new THREE.CircleGeometry(1300, 48), new THREE.MeshBasicMaterial({ color:0x01060a }));
+  pfDisc.rotation.x = -Math.PI/2; pfGroup.add(pfDisc);
+  // the colony past the finish gate: line-art domes and a beacon (light column + glow, no fog, so it shows from far off)
+  const PF_COL_S = PF_L + 110;
+  const pfGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map:glowTexture('rgba(255,255,255,1)', 'rgba(209,250,255,0.45)'), transparent:true,
+    blending:THREE.AdditiveBlending, depthWrite:false, fog:false, opacity:0.85 }));
+  (() => {
+    const x0 = pfCx(PF_COL_S), yb = pfH(x0, PF_COL_S);
+    const mat = new THREE.LineBasicMaterial({ color:ICE, transparent:true, opacity:0.95 });
+    const dark = new THREE.MeshBasicMaterial({ color:0x01070b, polygonOffset:true, polygonOffsetFactor:1, polygonOffsetUnits:1 });
+    [[0,0,16],[30,12,10],[-28,8,11],[10,-26,8],[-10,28,7],[44,-14,6]].forEach(([dx, dz, r]) => {
+      const g = new THREE.SphereGeometry(r, 16, 6, 0, Math.PI*2, 0, Math.PI/2), y = pfH(x0 + dx, PF_COL_S - dz) - 0.6;
+      for (const m of [new THREE.Mesh(g, dark), new THREE.LineSegments(new THREE.WireframeGeometry(g), mat)]){ m.position.set(x0 + dx, y, -(PF_COL_S - dz)); pfGroup.add(m); }
+    });
+    const beam = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(x0, yb, -PF_COL_S), new THREE.Vector3(x0, yb + 280, -PF_COL_S)]);
+    pfGroup.add(new THREE.Line(beam, new THREE.LineBasicMaterial({ color:ICE, transparent:true, opacity:0.6, blending:THREE.AdditiveBlending, depthWrite:false, fog:false })));
+    pfGlow.position.set(x0, yb + 26, -PF_COL_S); pfGroup.add(pfGlow);
+  })();
+  // the planet's own sky: a big plexus world and a moon over the mountains (the open-space planets are hidden here)
+  extraPlanets.push(
+    makeWirePlanet({ radius:230, color:0x0bd5ed, opacity:0.5, axisTilt:0.35, pos:new THREE.Vector3(-480, 330, -900), spinSpeed:0.015 }),
+    makeWirePlanet({ radius:34, color:0x7fe9f5, opacity:0.6, axisTilt:-0.3, pos:new THREE.Vector3(280, 300, -950), spinSpeed:0.06 }));
+  for (const p of extraPlanets) p.visible = false;
+  // line-art helper: fill + every edge, coloured by height like the terrain
+  function pfColorAt(y, c){ const t = clamp((y - 3)/120, 0, 1); c.copy(_pfLo).lerp(TEAL, Math.min(1, t*1.6)); if (t > 0.6) c.lerp(ICE, (t - 0.6)/0.4); return c; }
+  const _pfLo = new THREE.Color(0x05313b), _pfDark = new THREE.MeshBasicMaterial({ color:0x01070b, polygonOffset:true, polygonOffsetFactor:1, polygonOffsetUnits:1 });
+  function pfRock(geo, x, y, z, ry, bright){
+    const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = ry || 0;
+    const wg = new THREE.WireframeGeometry(geo), wp = wg.attributes.position, col = new Float32Array(wp.count*3), c = new THREE.Color();
+    for (let i=0;i<wp.count;i++){ pfColorAt(y + wp.getY(i) + (bright || 0), c); col[i*3] = c.r; col[i*3+1] = c.g; col[i*3+2] = c.b; }
+    wg.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    g.add(new THREE.Mesh(geo, _pfDark)); g.add(new THREE.LineSegments(wg, new THREE.LineBasicMaterial({ vertexColors:true, transparent:true, opacity:0.95 })));
+    pfGroup.add(g); return g;
+  }
+  // spires: jagged five-sided needles. Some stand right on the line between spurs (pick a side), the rest line the valley
+  const pfSpires = [];
+  (() => {
+    const rnd = _rnd(4711);
+    const add = (s, x, r, h) => {
+      const geo = new THREE.ConeGeometry(r, h, 5, 4); geo.translate(0, h/2, 0);
+      const p = geo.attributes.position;
+      for (let i=0;i<p.count;i++){ const k = 1 - p.getY(i)/h; p.setX(i, p.getX(i)*(0.8 + 0.4*rnd()) + (rnd()-0.5)*r*0.3*k); p.setZ(i, p.getZ(i)*(0.8 + 0.4*rnd())); }
+      const y0 = pfH(x, s) - 1.5;
+      pfRock(geo, x, y0, -s, rnd()*6);
+      pfSpires.push({ x, z:-s, y0, r, h });
+    };
+    [[1090, 3, 6.5, 60], [1375, -4, 6, 54], [1625, 2, 6.5, 62], [3080, -6, 6, 48], [3200, 7, 5.5, 44]].forEach(([s, dx, r, h]) => add(s, pfLineX(s) + dx, r, h));
+    for (let n = 0, tries = 0; n < 34 && tries < 600; tries++){ // scenery spires: off the line, on the valley floor
+      const s = 850 + rnd()*1000 + (rnd() < 0.3 ? 2150 : 0); if (s > 3350) continue;
+      const w = pfHalfW(s), x = pfCx(s) + (rnd() < 0.5 ? -1 : 1)*w*(0.45 + rnd()*0.5);
+      if (Math.abs(x - pfLineX(s)) < 28 || pfFeat(x, s) > 4) continue;
+      add(s, x, 3.5 + rnd()*4, 22 + rnd()*48); n++;
+    }
+  })();
+  // arches across the canyon: two big ones you fly under, a low one you fly over
+  const pfArches = [];
+  [[2300, 36], [2500, 20], [2700, 36]].forEach(([s, R]) => {
+    const x = pfCx(s), y0 = pfH(x, s) - 2, yaw = Math.atan2(-(pfCx(s + 1) - pfCx(s - 1))/2, 1), tube = 3.5;
+    pfRock(new THREE.TorusGeometry(R, tube, 5, 22, Math.PI), x, y0, -s, yaw, 40);
+    pfArches.push({ x, y0, z:-s, R, tube, n:new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw)), r:new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw)) });
+  });
+  const pf = { agl:99, scrapeNote:0, ahead:Infinity, outro:-1, skip:false };
+  // obstacle contact + look-ahead (for TERRAIN AHEAD): spires are cones, arches a half-ring of rock
+  const _pfR = new THREE.Vector3();
+  function pfObstacles(flying){
+    pf.ahead = Infinity;
+    let hit = null;
+    for (const o of pfSpires){
+      const dx = ship.pos.x - o.x, dz = ship.pos.z - o.z; if (dx*dx + dz*dz > 160*160) continue;
+      const hy = ship.pos.y - o.y0, rr = o.r*(1 - clamp(hy/o.h, 0, 1)), d = Math.hypot(dx, dz);
+      if (hy < o.h && d < rr + 1.8){ hit = hit || _pfR.set(o.x, ship.pos.y, o.z); if (d > 0.01){ ship.pos.x = o.x + dx/d*(rr + 2.2); ship.pos.z = o.z + dz/d*(rr + 2.2); } }
+      _t1.set(-dx, 0, -dz); const f = _t1.dot(fwd), lat = Math.abs(_t1.dot(right));
+      if (f > 0 && f < 120 && lat < o.r + 4 && hy < o.h) pf.ahead = Math.min(pf.ahead, f);
+    }
+    for (const a of pfArches){
+      _t1.set(ship.pos.x - a.x, ship.pos.y - a.y0, ship.pos.z - a.z);
+      const lz = _t1.dot(a.n); if (Math.abs(lz) > 130) continue;
+      const lx = _t1.dot(a.r), ly = _t1.y, ring = Math.hypot(lx, ly) - a.R;
+      if (Math.abs(lz) < a.tube + 1.8 && Math.abs(ring) < a.tube + 1.8 && ly > -a.tube){ hit = hit || _pfR.set(ship.pos.x, a.y0 + (ring > 0 ? a.R + a.tube : a.R - a.tube), ship.pos.z); ship.vy = ring > 0 ? 14 : -10; }
+      if (lz < 0 && lz > -120 && Math.abs(ring) < a.tube + 3 && ly > 0) pf.ahead = Math.min(pf.ahead, -lz);
+    }
+    // ground rising across your path (spurs, the ridge)
+    _t1.copy(ship.pos).addScaledVector(fwd, 55);
+    if (pfH(_t1.x, -_t1.z) > ship.pos.y - 3) pf.ahead = Math.min(pf.ahead, 55);
+    if (!hit || !flying || invuln > 0 || mission !== 'flying') return;
+    spawnFracture(hit, 1.2, 8, true);
+    pf.scrapeNote = 1.4; ship.vel.multiplyScalar(0.6);
+    damageShip(PF_SCRAPE, hit);
+  }
+
+  // ---- the ending: the story bridge into the Defender mission ----
+  // Clearing the last gate hands the camera over: it glides in over the colony while saucers drop out of the sky and
+  // start lifting people from the domes, and the colony radios for help. Click / Enter / Space skips to the debrief.
+  const PF_COMMS = [
+    'SHUTTLE, THIS IS KEPLER COLONY. WE SEE YOU.',
+    'HOSTILE SHIPS JUST DROPPED OUT OF ORBIT.',
+    'THEY\'RE PULLING OUR PEOPLE UP INTO THEIR SHIPS.',
+    'WE NEED YOU UP THERE. KEEP THEM OFF THE DOMES.',
+  ];
+  const PF_LINE_AT = 3.2, PF_LINE_GAP = 3.1, PF_OUTRO_END = PF_LINE_AT + PF_LINE_GAP*PF_COMMS.length + 1.6;
+  const pfColX = pfCx(PF_COL_S), pfColY = pfH(pfColX, PF_COL_S);
+  const pfInvaders = [[-34, 10, 0.2], [18, -24, 0.6], [40, 18, 1.0], [-8, 30, 1.4]].map(([dx, dz, delay], i) => {
+    const mesh = makeSaucer(); mesh.scale.setScalar(5.5);
+    const beamGeo = new THREE.CylinderGeometry(2.2, 9, 1, 10, 1, true); beamGeo.translate(0, -0.5, 0);
+    const beam = new THREE.LineSegments(new THREE.EdgesGeometry(beamGeo, 1), new THREE.LineBasicMaterial({ color:SAUCER_RED, transparent:true, opacity:0,
+      blending:THREE.AdditiveBlending, depthWrite:false }));
+    beam.visible = false; scene.add(beam);
+    const np = new Float32Array(6*3), people = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial({ color:ICE, size:3, sizeAttenuation:false,
+      transparent:true, opacity:0, depthWrite:false, blending:THREE.AdditiveBlending }));
+    people.geometry.setAttribute('position', new THREE.BufferAttribute(np, 3)); people.visible = false; people.frustumCulled = false; scene.add(people);
+    const gx = pfColX + dx, gz = -(PF_COL_S - dz);
+    return { mesh, beam, people, np, gx, gz, gy:pfH(gx, -gz), hy:pfH(gx, -gz) + 30 + i*4, delay, small:false };
+  });
+  const commsEl = $('comms'), commsLines = $('comms-l');
+  const _pfFrom = new THREE.Vector3(), _pfLook0 = new THREE.Vector3(), _pfLook = new THREE.Vector3(), _pfTo = new THREE.Vector3();
+  const pfEase = t => t < 0.5 ? 4*t*t*t : 1 - Math.pow(-2*t + 2, 3)/2;
+  function pfStartOutro(){
+    pf.outro = 0; pf.skip = false; pf.lineShown = -1;
+    _pfFrom.copy(ship.pos); _pfLook0.copy(ship.pos).addScaledVector(fwd, 80);
+    _pfTo.set(pfColX + 10, pfColY + 42, -(PF_COL_S - 150));
+    invuln = 99; firing = false; for (const k in keys) keys[k] = false;
+    commsLines.innerHTML = ''; commsEl.hidden = false; stage.classList.add('outro');
+    for (const v of pfInvaders){ v.mesh.visible = true; v.mesh.position.set(v.gx, v.hy + 260, v.gz); }
+    sfxGate(true);
+  }
+  function pfEndOutro(){
+    commsEl.hidden = true; stage.classList.remove('outro');
+    for (const v of pfInvaders){ v.mesh.visible = v.beam.visible = v.people.visible = false; if (v.snd) stopWarble(v); }
+  }
+  function sfxComms(){
+    const ac = audio(); if (!ac) return;
+    const t = ac.currentTime;
+    [1320, 1760].forEach((f, i) => { const o = ac.createOscillator(), g = ac.createGain(), t0 = t + i*0.06;
+      o.type = 'square'; o.frequency.value = f; g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.025, t0 + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.07); o.connect(g); g.connect(ac.destination); o.start(t0); o.stop(t0 + 0.08); });
+  }
+  function pfOutro(dt){
+    pf.outro += dt;
+    const t = pf.outro;
+    if (pf.skip || t >= PF_OUTRO_END){ pfEndOutro(); pf.outro = -1; finishTrial(); return; }
+    // hold the ship still; the script flies the camera
+    for (const k in keys) keys[k] = false;
+    ship.vel.set(0, 0, 0); ship.strafeV = 0; ship.vy = 0;
+    const k = pfEase(clamp(t/4, 0, 1));
+    ship.pos.lerpVectors(_pfFrom, _pfTo, k);
+    ship.pos.x += Math.sin(t*0.2)*6*k;
+    _pfLook.set(pfColX, pfColY + 26, -PF_COL_S);
+    _pfLook.lerpVectors(_pfLook0, _pfLook, pfEase(clamp(t/3, 0, 1)));
+    camera.position.copy(ship.pos); camera.up.set(0, 1, 0); camera.lookAt(_pfLook);
+    if (Math.abs(camera.fov - 58) > 0.01){ camera.fov += (58 - camera.fov)*Math.min(1, dt*3); camera.updateProjectionMatrix(); }
+    camera.updateMatrixWorld();
+    // invaders drop in, hover, and beam people up
+    for (const v of pfInvaders){
+      const td = t - 1.6 - v.delay, d = pfEase(clamp(td/3.2, 0, 1));
+      v.mesh.position.set(v.gx + Math.sin(t*0.9 + v.delay*4)*2, v.hy + 260*(1 - d) + Math.sin(t*1.7 + v.delay)*0.8, v.gz);
+      v.mesh.rotation.y += dt*1.4;
+      if (td > 0 && !v.snd && v === pfInvaders[0]) startWarble(v);
+      if (v.snd) updateWarble(v, ship.pos.distanceTo(v.mesh.position));
+      const b = clamp((td - 3.6)/1.2, 0, 1);
+      v.beam.visible = v.people.visible = b > 0;
+      if (b > 0){
+        const top = v.mesh.position.y - 1.5, len = top - v.gy;
+        v.beam.position.set(v.mesh.position.x, top, v.gz); v.beam.scale.set(1, len, 1);
+        v.beam.material.opacity = (0.35 + 0.15*Math.sin(t*9)) * b;
+        for (let i=0;i<6;i++){ const f = ((t*0.22 + i/6) % 1); v.np[i*3] = v.beam.position.x + Math.sin(i*2.1 + t)*1.5; v.np[i*3+1] = v.gy + 2 + f*(len - 3); v.np[i*3+2] = v.gz + Math.cos(i*1.7 + t)*1.5; }
+        v.people.geometry.attributes.position.needsUpdate = true; v.people.material.opacity = 0.9*b;
+      }
+    }
+    // the colony's message, typed out a line at a time
+    let html = '';
+    PF_COMMS.forEach((line, i) => {
+      const lt = t - PF_LINE_AT - i*PF_LINE_GAP; if (lt <= 0) return;
+      const n = Math.min(line.length, Math.floor(lt*34));
+      html += '<div' + (i < PF_COMMS.length - 1 && t - PF_LINE_AT - (i+1)*PF_LINE_GAP > 0 ? ' class="old"' : '') + '>' + line.slice(0, n) + '</div>';
+      if (i > pf.lineShown){ pf.lineShown = i; sfxComms(); }
+    });
+    if (commsLines.innerHTML !== html) commsLines.innerHTML = html;
+  }
+  const pfOn = () => gameMode === 'trial' && !!TRIAL_LEVELS[trialLevel].planet;
+  // ground / wall contact: wall hits push you back toward the valley, floor hits bounce you up; either scrapes the shields
+  function pfGround(dt, flying){
+    const s = -ship.pos.z;
+    if (pf.scrapeNote > 0) pf.scrapeNote -= dt;
+    if (pf.outro >= 0) return;
+    pfObstacles(flying);
+    pf.agl = ship.pos.y - pfH(ship.pos.x, s);
+    if (pf.agl >= PF_CLEAR) return;
+    const cx = pfCx(s), wall = Math.abs(ship.pos.x - cx) > pfHalfW(s), sg = Math.sign(ship.pos.x - cx);
+    if (wall){
+      for (let i=0;i<24 && pfH(ship.pos.x, s) > ship.pos.y - PF_CLEAR; i++) ship.pos.x -= sg*0.5;
+      if (ship.vel.x*sg > 0) ship.vel.x *= -0.4;
+    }
+    const g = pfH(ship.pos.x, s);
+    if (g > ship.pos.y - PF_CLEAR){ ship.pos.y = g + PF_CLEAR; if (ship.vy < 0) ship.vy = 0; }
+    pf.agl = ship.pos.y - g;
+    if (!flying || invuln > 0 || mission !== 'flying') return;
+    _t2.set(wall ? ship.pos.x + sg*4 : ship.pos.x, wall ? ship.pos.y : ship.pos.y - 4, ship.pos.z);
+    spawnFracture(_t2, 1.2, 8, true);
+    pf.scrapeNote = 1.4; ship.vy = Math.max(ship.vy, 16); ship.vel.multiplyScalar(0.7);
+    damageShip(PF_SCRAPE, _t2);
+  }
+  function pfVisuals(t){
+    pfDisc.position.set(camera.position.x, -6, camera.position.z);
+    pfGlow.scale.setScalar(60 + 8*Math.sin(t*2.4));
+  }
+
   // the courses: each starts where the ship spawns, heading forward, and winds round the sector (altitude inside ±22).
   // Level 2 is a different path with hostile saucers that pursue you and shoot.
   const COURSE_SCALE = 1.6; // stretches the layouts below on the ground plane; gate spacing and time per gate scale with it
@@ -1151,11 +1454,14 @@
       [0,0,0],[0,2,-170],[-60,8,-350],[-200,12,-480],[-380,10,-540],[-560,4,-480],
       [-680,14,-330],[-720,26,-150],[-700,31,40],[-620,8,200],[-500,-24,320],[-340,-28,380],
       [-160,-18,380],[0,-4,320],[120,8,200],[180,18,40],[180,22,-140],[120,8,-300],[60,-10,-450],[40,-14,-640] ] },
+    // Planetfall (mission 7): the course is generated from the valley above, in world units (scale 1)
+    { name:'PLANETFALL', seed:7007, hostiles:false, cruise:62, planet:true, scale:1, gates:9, pts:pfCoursePts() },
   ];
   let trialLevel = 0, builtLevel = -1;
   let course = null, COURSE_L = 1, NS = 0, samples = new Float32Array(3);
   function buildCourse(L){
-    course = new THREE.CatmullRomCurve3(L.pts.map(q => new THREE.Vector3(q[0]*COURSE_SCALE, q[1], q[2]*COURSE_SCALE)), false, 'centripetal');
+    const sc = L.scale || COURSE_SCALE;
+    course = new THREE.CatmullRomCurve3(L.pts.map(q => new THREE.Vector3(q[0]*sc, q[1], q[2]*sc)), false, 'centripetal');
     COURSE_L = course.getLength();
     NS = Math.ceil(COURSE_L / 4); samples = new Float32Array((NS+1)*3);
     course.getSpacedPoints(NS).forEach((q, i) => { samples[i*3] = q.x; samples[i*3+1] = q.y; samples[i*3+2] = q.z; });
@@ -1280,8 +1586,8 @@
 
   const gateLineGeos = gatePolys.map(p => ribbonGeo(asPolys([p]), GATE_LINE_W)), gateGlowGeos = gatePolys.map(p => glowGeo(asPolys([p]), GATE_GLOW_W));
   const gates = [];
-  for (let i=0;i<GATE_N;i++){
-    const u = COURSE_L * (i+1) / GATE_N;
+  for (let i=0;i<GATE_MAX;i++){
+    const u = COURSE_L * (i+1) / GATE_MAX;
     const aim = new THREE.Vector3(), n = new THREE.Vector3(), pos = new THREE.Vector3();
     courseFrame(u, aim, n, _cRight, _cUp);
     pos.copy(aim).addScaledVector(_cUp, GATE_LIFT); // lifted off the racing line; 'aim' (on the line) is what steering hints use
@@ -1310,6 +1616,7 @@
   // put the gates on the current course (called when a level's course is built)
   function placeGates(){
     gates.forEach((g, i) => {
+      g.finish = i === GATE_N - 1; if (i >= GATE_N){ g.grp.visible = false; return; }
       g.u = COURSE_L * (i+1) / GATE_N; g.len = COURSE_L / GATE_N;
       courseFrame(g.u, g.aim, g.n, _cRight, _cUp);
       g.pos.copy(g.aim).addScaledVector(_cUp, GATE_LIFT);
@@ -1387,7 +1694,7 @@
   }
   // switch the course, gates and rails to a level
   function setLevel(i){
-    trialLevel = i; buildCourse(TRIAL_LEVELS[i]); placeGates(); placeRails(); builtLevel = i;
+    trialLevel = i; GATE_N = TRIAL_LEVELS[i].gates || GATE_MAX; buildCourse(TRIAL_LEVELS[i]); placeGates(); placeRails(); builtLevel = i;
   }
   placeRails(); builtLevel = 0;
   for (const r of [railGlow, railL, railR]){ r.frustumCulled = false; trialGroup.add(r); }
@@ -1401,6 +1708,7 @@
   function mulberry32(a){ return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 
   function placeTrialRocks(){
+    if (TRIAL_LEVELS[trialLevel].planet) return; // Planetfall: the terrain is the obstacle course
     const rng = mulberry32(TRIAL_LEVELS[trialLevel].seed); // fixed layout per level, so best times compare fairly
     const p = new THREE.Vector3(), placed = [];
     const clear = (q, r) => placed.every(k => k.mesh.position.distanceTo(q) > k.r + r + 3);
@@ -1454,7 +1762,7 @@
     trial.clean++; trial.lastGate = i + 1;
     trial.mustPass = false; trial.goBack = false;
     trial.next = i + 1;
-    if (trial.next >= GATE_N){ finishTrial(); return; }
+    if (trial.next >= GATE_N){ if (pfOn()){ pfStartOutro(); return; } finishTrial(); return; }
     const bonus = g.len / ((TRIAL_LEVELS[trialLevel].cruise || CRUISE) * PACE_SLACK);
     trial.boost = Math.min(1, trial.boost + BOOST_GATE); trial.boostGain = 0.6;
     trial.left = Math.min(TRIAL_CAP, trial.left + bonus); trial.lastBonus = bonus; trial.passNote = 1.6; trial.missNote = 0;
@@ -1506,6 +1814,7 @@
     trial.shipIdx = bi; trial.shipU = bi * COURSE_L / NS; trial.offCourse = best > 45*45;
   }
   function updateTrial(dt){
+    if (pf.outro >= 0) return; // Planetfall ending: the clock has stopped
     trial.lap += dt; trial.left -= dt;
     if (trial.passNote > 0) trial.passNote -= dt;
     if (trial.missNote > 0) trial.missNote -= dt;
@@ -1587,6 +1896,7 @@
   }
   let trialAdvT = 0, advSteer = false;
   function updateTrialAdvice(dt){
+    if (pf.outro >= 0){ if (advText){ advText = ''; adviceEl.textContent = ''; adviceEl.className = 'abs trim'; } return; }
     let text, tone = '', steer = false;
     const n = Math.min(trial.next + 1, GATE_N);
     const hostile = saucers.some(sc => sc.active && sc.life > 3);
@@ -1594,10 +1904,14 @@
     else if (trial.passNote > 0) { text = '+' + trial.lastBonus.toFixed(1) + ' SEC · GATE ' + trial.lastGate + ' CLEAR'; tone = 'good'; }
     else if (trial.goBack) { text = 'TURN AROUND · FLY BACK THROUGH GATE ' + n; tone = 'amber'; }
     else if (trial.missNote > 0) { text = '−' + MISS_PEN + ' SEC · GATE ' + n + ' IS A MUST-PASS'; tone = 'warn'; }
+    else if (pfOn() && pf.scrapeNote > 0) { text = 'TERRAIN CONTACT · EVERY SCRAPE COSTS SHIELD'; tone = 'warn'; }
+    else if (pfOn() && pf.agl < 9) { text = 'PULL UP · CLIMB WITH W'; tone = 'warn'; }
+    else if (pfOn() && pf.ahead < 90) { text = 'TERRAIN AHEAD · GO ROUND IT OR CLIMB OVER'; tone = 'amber'; }
+    else if (pfOn() && pfCanyon(-ship.pos.z + 240) > 0.3 && pfCanyon(-ship.pos.z) < 0.3) { text = 'CANYON AHEAD · THE WALLS CLOSE IN · EASE OFF THE BOOST'; tone = 'amber'; }
     else if (threats.ahead < 35) text = 'DODGE WITH WASD · OR FIRE';
     else if (trial.boostEmpty > 0) { text = 'BOOST EMPTY · CLEAN GATES REFILL IT'; tone = 'amber'; }
     else if (saucerAlert > 0 && hostile) { text = 'HOSTILE AHEAD · SHOOT IT DOWN FOR +2 SEC'; tone = 'warn'; }
-    else if (trial.offCourse) text = 'OFF COURSE · FOLLOW THE ARROWS';
+    else if (trial.offCourse) text = pfOn() ? 'OFF COURSE · HEAD FOR GATE ' + n + ' · CHECK YOUR RADAR' : 'OFF COURSE · FOLLOW THE ARROWS';
     else { text = (gates[n-1].finish ? 'FINISH' : 'GATE ' + n + '/' + GATE_N) + ' · ' + steerHint(); steer = true; tone = trial.mustPass ? 'amber' : ''; }
     trialAdvT -= dt;
     if (text === advText) return;
@@ -1655,13 +1969,14 @@
   }
 
   function finishTrial(){
-    const total = trial.lap + trial.penalty, prev = trialBest(), isBest = !prev || total < prev;
+    const total = trial.lap + trial.penalty, prev = trialBest(), isBest = !prev || total < prev, planet = pfOn();
     if (isBest) saveBest(total);
     gates[GATE_N-1].state = 'passed'; gates[GATE_N-1].fade = 0.6;
     sfxGate(true);
     missionComplete({ stars:starsFor('trial', trial.missed),
       line1:'TIME ' + fmtTime(total) + ' &nbsp;•&nbsp; ' + trial.clean + ' OF ' + GATE_N + ' GATES CLEAN &nbsp;•&nbsp; ' + hitsWord(),
-      note: prev && isBest ? 'NEW BEST TIME, ' + (prev - total).toFixed(2) + 'S FASTER' : !prev ? '' : 'BEST ' + fmtTime(prev) });
+      note: prev && isBest ? 'NEW BEST TIME, ' + (prev - total).toFixed(2) + 'S FASTER' : !prev ? '' : 'BEST ' + fmtTime(prev),
+      title: planet ? 'PART 1 COMPLETE' : null, next: planet ? 'NEXT: PART 2 · DEFEND THE COLONY &nbsp;•&nbsp; COMING SOON' : null });
   }
 
   // ---------------------------------------------------------------
@@ -2036,6 +2351,9 @@
     { name:'WORMHOLE', game:'wormhole', type:'WORMHOLE RUN',
       obj:'REACH THE FAR END OF THE WORMHOLE BEFORE THE CLOCK RUNS OUT',
       tip:'STEER WITH WASD &nbsp;•&nbsp; STAY OFF THE WALLS &nbsp;•&nbsp; CRUISE WON\'T GET YOU THERE: BOOST (E) &nbsp;•&nbsp; HITS SLOW YOU DOWN' },
+    { name:'COLONY DEFENSE', brief:'PLANETFALL', part:'PART 1 OF 2', game:'trial', level:2, type:'PART 1 · PLANETFALL',
+      obj:'DESCEND TO THE SURFACE AND FOLLOW THE VALLEY TO THE COLONY',
+      tip:'W CLIMBS, S DIVES &nbsp;•&nbsp; GO ROUND OR OVER THE ROCK &nbsp;•&nbsp; ANY CONTACT SCRAPES YOUR SHIELDS &nbsp;•&nbsp; RADAR SHOWS THE NEXT GATE' },
   ];
   const PLAYABLE = MISSIONS.filter(m => !m.soon).length;
   const RANKS = [[0,'CADET'],[3,'ENSIGN'],[6,'LIEUTENANT JG'],[9,'LIEUTENANT'],[12,'LT COMMANDER'],[15,'COMMANDER']];
@@ -2098,7 +2416,8 @@
     o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t+0.45);
   }
   function paintKeys(M){
-    const k = M.game === 'wormhole' ? [['STEER','WASD'], ['LOOK BACK','C'], ['BOOST','E'], ['BRAKE','Q'], ['FIRE','SPACE'], ['PAUSE','ESC']] : [['DODGE','WASD'], ['TURN','L / R'], [M.game === 'trial' ? 'BOOST' : 'THRUST','E'], ['BRAKE','Q'], ['FIRE','SPACE'], ['PAUSE','ESC']];
+    const k = M.level === 2 && M.game === 'trial' ? [['TURN','MOUSE'], ['DODGE','A / D'], ['CLIMB · DIVE','W / S'], ['BOOST','E'], ['BRAKE','Q'], ['PAUSE','ESC']]
+      : M.game === 'wormhole' ? [['STEER','WASD'], ['LOOK BACK','C'], ['BOOST','E'], ['BRAKE','Q'], ['FIRE','SPACE'], ['PAUSE','ESC']] : [['DODGE','WASD'], ['TURN','L / R'], [M.game === 'trial' ? 'BOOST' : 'THRUST','E'], ['BRAKE','Q'], ['FIRE','SPACE'], ['PAUSE','ESC']];
     ov.keys.innerHTML = k.map(([a, b]) => '<div class="k"><i>' + a + '</i><b>' + b + '</b></div>').join('<div class="div"></div>');
   }
 
@@ -2131,8 +2450,15 @@
       }
       cards.appendChild(c);
     });
+    keepSelInView();
     const done = prog.stars.filter(Boolean).length;
     $('map-sub').innerHTML = '<b>' + totalStars() + '</b> / ' + PLAYABLE * 3 + ' STARS &nbsp;•&nbsp; <b>' + done + '</b> OF ' + PLAYABLE + ' MISSIONS COMPLETE';
+  }
+  // carousel: scroll the row so the selected card is fully in view (runs again once the map is showing, so it can measure)
+  function keepSelInView(){
+    const cards = $('map-cards'), selEl = cards.querySelector('.mcard.sel'); if (!selEl) return;
+    const l = selEl.offsetLeft - 40, r = selEl.offsetLeft + selEl.offsetWidth - cards.clientWidth + 40;
+    if (cards.scrollLeft > l) cards.scrollLeft = l; else if (cards.scrollLeft < r) cards.scrollLeft = r;
   }
   function showMap(){
     ovState = 'map';
@@ -2140,13 +2466,14 @@
     renderMap();
     showOverlay({ map:true, scoreLabel:'PILOT RANK', scoreText:rankFor(totalStars()), title:'', button:btnLabel(), keys:false });
     resetArm = false; $('map-reset').textContent = 'RESET PROGRESS';
+    requestAnimationFrame(keepSelInView);
   }
   function showBrief(i){
     ovState = 'brief';
     if (curM !== i || mission !== 'ready') loadMission(i);
     const M = MISSIONS[i];
     paintKeys(M);
-    showOverlay({ scoreLabel:'MISSION ' + pad2(i + 1) + ' OF ' + pad2(PLAYABLE), title:M.name, line1:M.obj, line2:M.tip,
+    showOverlay({ scoreLabel:'MISSION ' + pad2(i + 1) + ' OF ' + pad2(PLAYABLE) + (M.part ? ' · ' + M.part : ''), title:M.brief || M.name, line1:M.obj, line2:M.tip,
       button:'ENGAGE', link:'MISSION MAP' });
   }
   function missionComplete(r){
@@ -2161,8 +2488,8 @@
     const next = i + 1 < PLAYABLE ? i + 1 : -1;
     selM = next >= 0 ? next : i;
     let l2 = promoted ? 'PROMOTED TO ' + rank : r.note ? r.note : '';
-    if (!promoted) l2 += (l2 ? ' &nbsp;•&nbsp; ' : '') + (next >= 0 ? 'NEXT: ' + MISSIONS[next].name : 'ALL MISSIONS COMPLETE &nbsp;•&nbsp; NEW GAME COMING SOON');
-    showOverlay({ panel:{ i, stars:r.stars, anim:true }, title:'MISSION COMPLETE', line1:r.line1, line2:l2, white2:promoted,
+    if (!promoted) l2 += (l2 ? ' &nbsp;•&nbsp; ' : '') + (r.next || (next >= 0 ? 'NEXT: ' + MISSIONS[next].name : 'ALL MISSIONS COMPLETE &nbsp;•&nbsp; NEW GAME COMING SOON'));
+    showOverlay({ panel:{ i, stars:r.stars, anim:true }, title:r.title || 'MISSION COMPLETE', line1:r.line1, line2:l2, white2:promoted,
       button: next >= 0 ? 'NEXT MISSION' : 'MISSION MAP', link: next >= 0 ? 'MISSION MAP' : 'REPLAY MISSION', keys:false, debrief:true });
   }
   function finishAsteroids(){
@@ -2182,6 +2509,11 @@
   ov.btnEl.addEventListener('pointerdown', e => { e.stopPropagation(); sfxBtnClick(); primaryAction(); });
   ov.btnEl.addEventListener('pointerenter', sfxBtnHover);
   ov.link.addEventListener('pointerdown', e => { e.stopPropagation(); linkAction(); });
+  // carousel: the mouse wheel scrolls the row sideways
+  $('map-cards').addEventListener('wheel', e => {
+    const c = e.currentTarget;
+    if (Math.abs(e.deltaY) > Math.abs(e.deltaX)){ c.scrollLeft += e.deltaY; e.preventDefault(); }
+  }, { passive:false });
   // reset progress: two clicks, no browser dialog
   let resetArm = false;
   $('map-reset').addEventListener('pointerdown', e => {
@@ -2277,8 +2609,14 @@
     ship.vy = clamp(ship.vy, -STRAFE_MAX, STRAFE_MAX);
     ship.pos.addScaledVector(ship.vel, dt);
     ship.pos.addScaledVector(right, ship.strafeV*dt);
-    ship.pos.y = clamp(ship.pos.y + ship.vy*dt, -ALT_MAX, ALT_MAX);
-    if (Math.abs(ship.pos.y) >= ALT_MAX) ship.vy = 0;
+    if (pfOn()){ // Planetfall: climb and dive freely up to a ceiling; the ground and walls push back
+      ship.pos.y = Math.min(PF_CEIL, ship.pos.y + ship.vy*dt);
+      if (ship.pos.y >= PF_CEIL) ship.vy = Math.min(0, ship.vy);
+      pfGround(dt, flying);
+    } else {
+      ship.pos.y = clamp(ship.pos.y + ship.vy*dt, -ALT_MAX, ALT_MAX);
+      if (Math.abs(ship.pos.y) >= ALT_MAX) ship.vy = 0;
+    }
     shipVel.copy(ship.vel).addScaledVector(right, ship.strafeV); shipVel.y = ship.vy;
 
     // --- camera
@@ -2291,13 +2629,14 @@
     camera.position.copy(ship.pos);
     camera.position.y += Math.cos(camT*0.22)*0.8 + shakeY;
     camera.position.addScaledVector(right, Math.sin(camT*0.3)*0.8 + shakeX);
-    camera.rotation.set(-ship.vy*0.004 + Math.sin(camT*0.09)*0.025*idleAmt,
+    camera.rotation.set((pfOn() ? ship.vy*0.006 - 0.04 : -ship.vy*0.004) + Math.sin(camT*0.09)*0.025*idleAmt,
       ship.yaw + (keys.rear ? Math.PI : 0) + Math.sin(camT*0.06)*0.09*idleAmt, // slow look-around behind overlays
       Math.sin(camT*0.18)*0.015 - ship.strafeV*0.008 - clamp(turnFeel, -2.5, 2.5)*0.05);
     const fov = 58 + thrustAmt*(gameMode === 'trial' ? 9 : 8) - brakeAmt*3; // boost widens the view
     if (Math.abs(camera.fov - fov) > 0.01){ camera.fov = fov; camera.updateProjectionMatrix(); }
     camera.updateMatrixWorld();
     } // end of the open-space flight model (the wormhole has its own, in whFly)
+    if (pf.outro >= 0) pfOutro(dt); // Planetfall ending: the script takes the camera
     sky.position.copy(camera.position);
     sky.rotation.y += rawDt * 0.0035; // distant stars wheel very slowly, always
     updatePlanets(rawDt);
@@ -2415,6 +2754,7 @@
       trackShip();
       if (flying) updateTrial(dt);
       updateTrialVisuals(rawDt, camT);
+      if (pfOn()) pfVisuals(camT);
     }
 
     // --- wormhole: the clock (stops once you're through the exit)
@@ -2482,14 +2822,19 @@
     // alert slot — most urgent wins
     let alert = '', cls = '';
     if (trialOn){
-      if (threats.ahead < 35) { alert = 'EVASIVE ACTION'; cls = 'urgent'; }
+      if (pf.outro >= 0) { alert = pf.outro < 1.6 ? 'COLONY IN SIGHT' : pf.outro < 6 ? 'VESSELS DETECTED' : 'COLONY UNDER ATTACK'; cls = pf.outro < 1.6 ? 'steady info' : 'urgent'; }
+      else if (threats.ahead < 35) { alert = 'EVASIVE ACTION'; cls = 'urgent'; }
+      else if (pfOn() && pf.scrapeNote > 0) { alert = 'TERRAIN IMPACT'; cls = 'urgent'; }
+      else if (pfOn() && pf.agl < 9) { alert = 'PULL UP'; cls = 'urgent'; }
+      else if (pfOn() && pf.ahead < 90) { alert = 'TERRAIN AHEAD'; cls = 'urgent amber'; }
       else if (trial.goBack) { alert = 'GO BACK'; cls = 'urgent amber'; }
       else if (trial.missNote > 0) { alert = 'GATE MISSED'; cls = 'urgent'; }
       else if (saucerAlert > 0) { alert = 'VESSEL DETECTED'; }
       else if (shield <= 0) { alert = 'SHIELDS DOWN'; cls = 'steady'; }
       else if (trial.left < 5) { alert = 'TIME CRITICAL'; cls = 'urgent'; }
       else if (trial.mustPass) { alert = 'MUST PASS'; cls = 'steady amber'; }
-      else if (trial.next === GATE_N - 1) { alert = 'FINAL GATE'; cls = 'steady info'; }
+      else if (trial.next === GATE_N - 1) { alert = pfOn() ? 'COLONY AHEAD' : 'FINAL GATE'; cls = 'steady info'; }
+      else if (pfOn() && pfCanyon(-ship.pos.z + 240) > 0.3 && pfCanyon(-ship.pos.z) < 0.3) { alert = 'CANYON AHEAD'; cls = 'steady amber'; }
       else if (threats.ahead < 90) alert = 'DEBRIS AHEAD';
     }
     else if (gameMode === 'wormhole'){
@@ -2550,7 +2895,7 @@
 
     // side tapes: left = altitude (vertical dodge), right = sideways drift
     const wormOn = gameMode === 'wormhole'; // in the tube the tapes show where you sit across it
-    const alt = wormOn ? wh.oy * 8 : ship.pos.y * 5, lat = wormOn ? wh.ox * 8 : clamp((shipVel.dot(right)) * 5, -200, 200);
+    const alt = wormOn ? wh.oy * 8 : pfOn() ? clamp(pf.agl, 0, 200) : ship.pos.y * 5, lat = wormOn ? wh.ox * 8 : clamp((shipVel.dot(right)) * 5, -200, 200);
     el.altL.style.top = (tapeY(alt) - 29.35).toFixed(1) + 'px';
     el.altR.style.top = (tapeY(lat) - 28.35).toFixed(1) + 'px';
     el.altLTxt.textContent = fmtM(alt);
@@ -2580,6 +2925,29 @@
     const R = RADAR_RANGE_TRIAL, toX = lx => RC + lx / R * RR, toY = lf => RC - lf / R * RR;
     const split = Math.min(trial.shipIdx, NS);
     c.lineCap = 'round'; c.lineJoin = 'round';
+    if (pfOn()){ // Planetfall: the valley walls (edge of the flat floor) and the colony
+      const s0 = -ship.pos.z;
+      c.lineWidth = 3; c.strokeStyle = 'rgba(209,250,255,0.3)';
+      for (const sd of [-1, 1]){
+        c.beginPath();
+        for (let s = s0 - 420, pen = false; s < s0 + 520; s += 12){
+          _rel.set(pfCx(s) + sd*pfHalfW(s) - ship.pos.x, 0, -s - ship.pos.z);
+          const lx = _rel.dot(right), lf = _rel.dot(fwd);
+          if (pen) c.lineTo(toX(lx), toY(lf)); else { c.moveTo(toX(lx), toY(lf)); pen = true; }
+        }
+        c.stroke();
+      }
+      _rel.set(pfCx(PF_COL_S) - ship.pos.x, 0, -PF_COL_S - ship.pos.z);
+      const lx = _rel.dot(right), lf = _rel.dot(fwd);
+      if (Math.hypot(lx, lf) < R){ c.strokeStyle = '#d1faff'; c.lineWidth = 5; c.strokeRect(toX(lx) - 14, toY(lf) - 14, 28, 28); }
+      c.fillStyle = 'rgba(209,250,255,0.75)';
+      for (const o of pfSpires){ _rel.set(o.x - ship.pos.x, 0, o.z - ship.pos.z); const ox = _rel.dot(right), of = _rel.dot(fwd);
+        if (Math.hypot(ox, of) < R){ c.beginPath(); c.arc(toX(ox), toY(of), Math.max(4, o.r*1.2), 0, Math.PI*2); c.fill(); } }
+      c.strokeStyle = 'rgba(209,250,255,0.85)'; c.lineWidth = 6;
+      for (const a of pfArches){ c.beginPath();
+        for (const sd of [-1, 1]){ _rel.set(a.x + a.r.x*a.R*sd - ship.pos.x, 0, a.z + a.r.z*a.R*sd - ship.pos.z); const ox = _rel.dot(right), of = _rel.dot(fwd); sd < 0 ? c.moveTo(toX(ox), toY(of)) : c.lineTo(toX(ox), toY(of)); }
+        c.stroke(); }
+    }
     const path = (from, to) => {
       c.beginPath(); let pen = false;
       for (let i = from; i <= to; i += 2){

@@ -1,5 +1,5 @@
 <title>Shuttlecraft Asteroid Sector</title>
-<meta name="claude:search" content="A first-person space flight game played through a sci-fi starship viewscreen HUD. A mission map leads from gate-course time trials into a 360-degree Asteroids-style shooter with hostile saucers, ratings and pilot ranks. Line-art rocks and planets in cyan on black; keyboard and mouse controls.">
+<meta name="claude:search" content="A first-person space flight game played through a sci-fi starship viewscreen HUD. A mission map leads from gate-course time trials into a 360-degree Asteroids-style shooter with hostile saucers, a wormhole run, and a descent onto a planet through a wireframe valley to a colony under attack, with ratings and pilot ranks. Line-art rocks and planets in cyan on black; keyboard and mouse controls.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Michroma&family=Orbitron:wght@400;500;700;800&display=swap">
@@ -254,6 +254,15 @@
   #advice{ left:960px; top:325px; transform:translateX(-50%); font-family:var(--f-num); font-weight:500; font-size:13px;
     letter-spacing:0.12em; color:var(--cyan); white-space:nowrap; opacity:0; transition:opacity .25s; }
   #advice.on{ opacity:1; }
+  /* Planetfall ending: the colony's message, in the key-bar style; the lower HUD steps aside so it plays like a scene */
+  #comms{ left:50%; top:650px; transform:translateX(-50%); width:1060px; padding:22px 44px 18px; border:1px solid #253b3d; border-radius:8px;
+    background:rgba(0,6,10,.78); box-shadow:inset 4px 0 0 #0bd5ed, inset -4px 0 0 #0bd5ed; text-align:center; }
+  #comms .ch{ font-family:var(--f-num); font-weight:500; font-size:14px; letter-spacing:.16em; color:var(--cyan); }
+  #comms .ch i{ display:inline-block; width:9px; height:9px; border-radius:50%; background:var(--red); margin-right:10px; box-shadow:0 0 8px var(--red); animation:warn .9s ease-in-out infinite; }
+  #comms-l{ margin-top:14px; min-height:34px; font-family:var(--f-num); font-weight:500; font-size:22px; line-height:34px; color:#fff; white-space:nowrap; }
+  #comms-l .old{ color:rgba(209,250,255,.5); }
+  #comms .cs{ margin-top:12px; font-family:var(--f-num); font-weight:500; font-size:11px; letter-spacing:.14em; color:var(--ice); opacity:.5; }
+  #stage.outro #ship, #stage.outro #shield, #stage.outro #radar-wrap, #stage.outro #advice{ opacity:0; transition:opacity .8s; }
   #advice.good{ color:#fff; text-shadow:0 0 6px rgba(255,255,255,.35); }
   #advice.warn{ color:#ff9a97; }
   #hint{ left:60px; top:1003px; font-family:var(--f-num); font-weight:500; font-size:11px; letter-spacing:1.5px;
@@ -309,15 +318,21 @@
   #map-sub{ position:absolute; left:50%; top:338px; transform:translateX(-50%); font-family:var(--f-num); font-weight:500; font-size:20px;
     letter-spacing:.08em; color:#fff; white-space:nowrap; text-box:trim-both cap alphabetic; }
   #map-sub b{ color:var(--cyan); font-weight:700; }
-  #map-cards{ position:absolute; left:168px; top:410px; width:1584px; height:250px; display:flex; gap:24px; pointer-events:auto; }
+  #map-cards{ position:absolute; left:128px; top:396px; width:1664px; height:278px; padding:14px 40px; display:flex; gap:24px; pointer-events:auto;
+    overflow-x:auto; overflow-y:hidden; scroll-behavior:smooth; scrollbar-width:none;
+    -webkit-mask:linear-gradient(90deg, transparent 0, #000 40px, #000 calc(100% - 40px), transparent 100%);
+    mask:linear-gradient(90deg, transparent 0, #000 40px, #000 calc(100% - 40px), transparent 100%); }
+  /* carousel (2026-12-15): more missions than fit in a row — the row scrolls (wheel, ← →), the selected card is kept in view */
+  #map-cards::-webkit-scrollbar{ display:none; }
+  #map-cards::after{ content:""; flex:0 0 16px; }
   /* Mission cards — Figma "Mission Cards" (2438:75, 378×388), scaled ×0.645 to our 244×250 cards: r40→26, fill #243f42 @20%,
      outer glow 0 0 6px 6px #0bd5ed26, inner shadows inset 0 10px 0 #3ce6fb99 (lit top edge) + inset 0 0 44px 14px #006f7cb3,
      a 180×11 ice tab at the bottom centre (Figma blends it colour-burn; here 55% opacity, which matches the render), "Soft diagonal lines" shader kept barely-there in the edge band
      (same treatment as the overlay button). No border. Hover / selected pulse / locked kept. */
-  .mcard{ position:relative; flex:0 0 244px; height:250px; border-radius:26px; overflow:hidden;
+  .mcard{ position:relative; flex:0 0 280px; height:250px; border-radius:26px; overflow:hidden;
     background:linear-gradient(rgba(36,63,66,.2), rgba(36,63,66,.2)), rgba(0,8,13,.9); /* Figma tint over a dark base so the scene doesn't show through */
     box-shadow:0 0 4px 4px rgba(11,213,237,.15), inset 0 6.5px 0 rgba(60,230,251,.6), inset 0 0 24px 6px rgba(0,111,124,.5);
-    padding:28px 22px 26px; display:flex; flex-direction:column; gap:14px; cursor:pointer; transition:box-shadow .25s, transform .2s, opacity .25s; }
+    padding:28px 26px 26px; display:flex; flex-direction:column; gap:14px; cursor:pointer; transition:box-shadow .25s, transform .2s, opacity .25s; }
   .mcard > *{ position:relative; z-index:2; }
   .mcard::before{ content:""; position:absolute; inset:0; border-radius:inherit; z-index:1; pointer-events:none;
     background:repeating-linear-gradient(45deg, rgba(153,230,255,.045) 0 1px, rgba(0,0,0,.03) 1px 3px);
@@ -422,6 +437,7 @@
 
     <p class="abs" id="warning">DEBRIS AHEAD</p>
     <div class="abs trim" id="advice"></div>
+    <div class="abs" id="comms" hidden><div class="ch"><i></i>INCOMING TRANSMISSION · KEPLER COLONY</div><div id="comms-l"></div><div class="cs">CLICK TO SKIP</div></div>
 
     <!-- targeting guides + reticle -->
     <img class="abs" src="%%guide-left.svg%%" style="left:544px;top:344px;width:161.5px;height:382px" alt="">
@@ -493,7 +509,7 @@
       <div id="map-title">SHUTTLECRAFT CERTIFICATION</div>
       <div id="map-sub"></div>
       <div id="map-cards"></div>
-      <div id="map-hint">CLICK A MISSION TO SELECT &nbsp;•&nbsp; ENTER TO LAUNCH</div>
+      <div id="map-hint">CLICK A MISSION TO SELECT &nbsp;•&nbsp; ← → TO BROWSE &nbsp;•&nbsp; ENTER TO LAUNCH</div>
       <div id="map-reset">RESET PROGRESS</div>
     </div>
     <div class="ov" id="ov-mode"><span data-mode="asteroids">ASTEROIDS</span><i>T</i><span data-mode="trial">TIME TRIAL</span></div>

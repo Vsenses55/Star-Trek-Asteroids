@@ -278,3 +278,34 @@
 - Win: reach the exit → leftover time ×100 to score, debrief (stars by hits; scrapes count). Fail: OUT OF TIME / HULL BREACH.
 - Test link: ?mission=6 opens the map with mission 6 selected and unlocked (any mission number works).
 - Pilots who had finished mission 5 when it was last get mission 6 unlocked automatically.
+
+## Mission 7 — Colony Defense, Part 1: Planetfall (2026-12-15)
+- Idea (Orlando): a ring run on a planet as the lead-in to a first-person Defender-style colony mission. Not exciting
+  enough standalone, so it's Part 1 of one combined mission, "COLONY DEFENSE" (briefing title PLANETFALL, label
+  "MISSION 07 OF 07 · PART 1 OF 2"); Part 2 is the Defender game (to build). Prototype page:
+  https://claude.ai/artifact/Wr5Jcfaq96Umypzc7NZB9x (opens straight on mission 7; otherwise the same as this build).
+- Built on the time-trial engine as level 3 (`TRIAL_LEVELS`, `planet:true`, `scale:1`, `gates:9`, cruise 62): same gates,
+  boost, clock rules, debrief and ratings. Code block "PLANETFALL" sits just above `TRIAL_LEVELS` in src/v3/script.js.
+  GATE_N is now a `let` set per level by setLevel (GATE_MAX = 20 gate objects); Planetfall uses 9, spread ~380 apart.
+- No leading arrow rails on this mission (Orlando); hints say HEAD FOR GATE N · CHECK YOUR RADAR.
+- Terrain: a 7-unit grid with jittered inner points and checkerboard diagonals (Orlando: the first grid's triangles looked
+  stretched), drawn as a near-black fill plus every edge, dim teal on the floor → cyan slopes → ice peaks, fog-faded.
+  The valley meanders (pfCx), narrows to a canyon at 1,900–2,950 (pfCanyon, floor half-width 80 → 30) and opens into a basin
+  at the colony. A dark ground disc follows the camera so no stars show below the horizon.
+- Terrain in the path (Orlando: "more terrain in the pathway"): spurs reaching ~60% across the valley from alternating walls
+  at 1,000 / 1,250 / 1,500 / 1,750 (the line swings to the open side), a full-width ridge at 1,890 (climb over), 5 spires on
+  the line + 34 scenery spires, canyon arches at 2,300 (fly under) / 2,500 (low, fly over) / 2,700 (under). The course is
+  generated from the valley (pfCoursePts: 135 up at the start, descends over the first 800) and checked clear of all of it.
+- Flight: W/S climb and dive freely (ceiling 190, no ±40 band); the nose pitches with the climb. Ground, wall, spire or arch
+  contact = TERRAIN IMPACT, −30 shield (±10), bounce off, speed cut. PULL UP below 9 m, TERRAIN AHEAD when something is in your
+  path. Left tape = height above the ground. Radar adds the valley walls, spires, arches and the colony.
+- Sky: the open-space planets are hidden; a big plexus world and a moon sit over the mountains.
+- Ending (story bridge into Part 2): after the last gate the camera glides in over the colony, 4 red saucers drop out of the
+  sky and beam people up from the domes (alert: COLONY IN SIGHT → VESSELS DETECTED → COLONY UNDER ATTACK), and an
+  "INCOMING TRANSMISSION · KEPLER COLONY" panel types four lines. Click / Enter / Space skips. The lower HUD fades out for the
+  scene. Debrief: PART 1 COMPLETE · NEXT: PART 2 · DEFEND THE COLONY · COMING SOON.
+- Key bar: TURN MOUSE · DODGE A/D · CLIMB · DIVE W/S · BOOST E · BRAKE Q · PAUSE ESC.
+- Mission map is a horizontal carousel (mouse wheel / ← → scroll it, the selected card stays in view, faded edges).
+  Cards widened 244 → 280px (Orlando: WORMHOLE looked tight).
+- Open: rank thresholds still top out at 15 stars (21 possible now); the clock is tight with 9 gates — first lever if it
+  feels unfair (TRIAL_START, PACE_SLACK, or the level's cruise).
