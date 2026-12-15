@@ -223,10 +223,10 @@
     transition:box-shadow .3s; }
   /* soft diagonal lines (Figma shader) over the whole face, below the label */
   #ov-btn .caps{ position:absolute; inset:0; border-radius:inherit; z-index:2; pointer-events:none;
-    background:repeating-linear-gradient(45deg, rgba(153,230,255,.13) 0 1px, rgba(0,0,0,.08) 1px 3px); }
-  /* 1px #068796 hairline + the travelling glint */
-  #ov-btn::before{ content:""; position:absolute; inset:0; border-radius:inherit; padding:1px; z-index:3;
-    background:conic-gradient(from var(--glint), rgba(255,255,255,0) 0deg, rgba(255,255,255,.9) 18deg, rgba(255,255,255,0) 40deg, rgba(255,255,255,0) 360deg),
+    background:repeating-linear-gradient(45deg, rgba(153,230,255,.05) 0 1px, rgba(0,0,0,.035) 1px 3px); }
+  /* 2.5px #068796 outline (thickened 2026-12-15 so the glint reads) + the travelling glint */
+  #ov-btn::before{ content:""; position:absolute; inset:0; border-radius:inherit; padding:2.5px; z-index:3;
+    background:conic-gradient(from var(--glint), rgba(255,255,255,0) 0deg, rgba(255,255,255,1) 18deg, rgba(255,255,255,0) 44deg, rgba(255,255,255,0) 360deg),
                linear-gradient(#068796, #068796);
     -webkit-mask:linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
     -webkit-mask-composite:xor; mask:linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
