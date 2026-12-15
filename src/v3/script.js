@@ -2510,9 +2510,18 @@
   ov.btnEl.addEventListener('pointerenter', sfxBtnHover);
   ov.link.addEventListener('pointerdown', e => { e.stopPropagation(); linkAction(); });
   // carousel: the mouse wheel scrolls the row sideways
+  // one card per wheel notch / trackpad swipe, so the row always rests on whole cards
+  let wheelAcc = 0, wheelLock = 0;
   $('map-cards').addEventListener('wheel', e => {
-    const c = e.currentTarget;
-    if (Math.abs(e.deltaY) > Math.abs(e.deltaX)){ c.scrollLeft += e.deltaY; e.preventDefault(); }
+    const c = e.currentTarget, d = Math.abs(e.deltaY) > Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
+    e.preventDefault();
+    const now = performance.now(); if (now < wheelLock) return;
+    wheelAcc += d;
+    if (Math.abs(wheelAcc) >= 40){
+      const card = c.querySelector('.mcard'), step = card ? card.offsetWidth + 24 : 304;
+      c.scrollBy({ left: Math.sign(wheelAcc) * step });
+      wheelAcc = 0; wheelLock = now + 220;
+    }
   }, { passive:false });
   // reset progress: two clicks, no browser dialog
   let resetArm = false;
