@@ -72,61 +72,100 @@
       out.push(Math.cos(a0)*r, y, Math.sin(a0)*r, Math.cos(a1)*r, y, Math.sin(a1)*r);
     }
   }
+  // Plexus planets (Orlando 2026-12-15, after a "network globe" reference): a dark glassy sphere with a fresnel glow
+  // at the edge, an even field of glowing dots on the surface (no continents), and an outer shell of nodes joined by
+  // thin lines (nearest neighbours) that turns the other way. Our cyan / ice colours, additive so it glows.
+  // makeWirePlanet keeps its options (radius, color, opacity, axisTilt, pos, spinSpeed); lat/lon are no longer used.
+  const _dotTex = (() => {
+    const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
+    const g = x.createRadialGradient(32,32,0, 32,32,32);
+    g.addColorStop(0,'rgba(255,255,255,1)'); g.addColorStop(.35,'rgba(255,255,255,.85)'); g.addColorStop(1,'rgba(255,255,255,0)');
+    x.fillStyle = g; x.fillRect(0,0,64,64); return new THREE.CanvasTexture(c);
+  })();
+  const _haloTex = (() => {
+    const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d');
+    const g = x.createRadialGradient(128,128,0, 128,128,128);
+    g.addColorStop(0,'rgba(255,255,255,.0)'); g.addColorStop(.36,'rgba(255,255,255,.0)'); g.addColorStop(.42,'rgba(255,255,255,.55)');
+    g.addColorStop(.6,'rgba(255,255,255,.14)'); g.addColorStop(1,'rgba(255,255,255,0)');
+    x.fillStyle = g; x.fillRect(0,0,256,256); return new THREE.CanvasTexture(c);
+  })();
+  function _rnd(seed){ let t = seed >>> 0; return () => { t += 0x6D2B79F5; let r = Math.imul(t ^ t >>> 15, 1 | t); r ^= r + Math.imul(r ^ r >>> 7, 61 | r); return ((r ^ r >>> 14) >>> 0) / 4294967296; }; }
   function makeWirePlanet(o){
-    const g = new THREE.Group(), R = o.radius, pts = [];
-    for (let i=1;i<o.lat;i++){                       // latitude rings
-      const phi = -Math.PI/2 + i/o.lat*Math.PI;
-      circlePts(pts, Math.cos(phi)*R, Math.sin(phi)*R, 72);
+    const g = new THREE.Group(), R = o.radius, col = new THREE.Color(o.color), ice = new THREE.Color(0xd1faff);
+    const rnd = _rnd(Math.round(R*977));
+    const A = THREE.AdditiveBlending;
+    // dark glass core (hides stars behind it), tinted toward the planet colour
+    const fill = new THREE.Mesh(new THREE.SphereGeometry(R*0.995, 48, 32),
+      new THREE.MeshBasicMaterial({ color:new THREE.Color(0x01070b).lerp(col, 0.06), fog:false, polygonOffset:true, polygonOffsetFactor:1, polygonOffsetUnits:1 }));
+    // fresnel glow: bright at the limb, clear in the middle
+    const glow = new THREE.Mesh(new THREE.SphereGeometry(R, 48, 32), new THREE.ShaderMaterial({
+      uniforms:{ c:{ value:col }, k:{ value:o.opacity } },
+      vertexShader:'varying vec3 vN; varying vec3 vV; void main(){ vec4 mv = modelViewMatrix*vec4(position,1.); vN = normalize(normalMatrix*normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix*mv; }',
+      fragmentShader:'uniform vec3 c; uniform float k; varying vec3 vN; varying vec3 vV; void main(){ float f = 1.-max(dot(vN,vV),0.); float l = max(dot(vN, normalize(vec3(-.55,.6,.55))), 0.); float a = pow(f,2.2)*1.1 + pow(f,6.)*0.45 + l*l*0.28 + 0.05; gl_FragColor = vec4(c*a*k*1.6, 1.); }',
+      transparent:true, depthWrite:false, blending:A, fog:false }));
+    // surface dots: fibonacci lattice, lightly jittered, random brightness
+    const nd = Math.round(Math.min(2600, 0.11*R*R)), dp = new Float32Array(nd*3), dc = new Float32Array(nd*3);
+    for (let i=0;i<nd;i++){
+      const y = 1 - (i+0.5)/nd*2, r = Math.sqrt(1-y*y), th = i*2.399963 + (rnd()-0.5)*0.35;
+      const v = new THREE.Vector3(Math.cos(th)*r, y + (rnd()-0.5)*0.012, Math.sin(th)*r).normalize().multiplyScalar(R*1.003);
+      dp.set([v.x, v.y, v.z], i*3);
+      const b = 0.35 + Math.pow(rnd(), 2.0)*1.0, cc = col.clone().lerp(ice, rnd()*0.55).multiplyScalar(b);
+      dc.set([cc.r, cc.g, cc.b], i*3);
     }
-    for (let j=0;j<o.lon;j++){                        // longitude meridians
-      const th = j/o.lon*Math.PI;
-      for (let i=0;i<48;i++){
-        const p0 = i/48*Math.PI*2, p1 = (i+1)/48*Math.PI*2;
-        pts.push(Math.cos(p0)*R*Math.cos(th), Math.sin(p0)*R, Math.cos(p0)*R*Math.sin(th),
-                 Math.cos(p1)*R*Math.cos(th), Math.sin(p1)*R, Math.cos(p1)*R*Math.sin(th));
+    const dg = new THREE.BufferGeometry(); dg.setAttribute('position', new THREE.BufferAttribute(dp,3)); dg.setAttribute('color', new THREE.BufferAttribute(dc,3));
+    const dots = new THREE.Points(dg, new THREE.PointsMaterial({ size: R > 60 ? 2.5 : 1.8, sizeAttenuation:false, map:_dotTex, vertexColors:true,
+      transparent:true, opacity:Math.min(1, o.opacity*1.7), depthWrite:false, blending:A, fog:false }));
+    // outer plexus shell: nodes in a thin shell, each linked to its nearest neighbours
+    const nn = Math.round(Math.min(380, 2.4*R + 24)), nodes = [];
+    for (let i=0;i<nn;i++){
+      const u = rnd()*2-1, th = rnd()*Math.PI*2, r = Math.sqrt(1-u*u), rr = R*(1.04 + Math.pow(rnd(),1.6)*0.26);
+      nodes.push(new THREE.Vector3(Math.cos(th)*r*rr, u*rr, Math.sin(th)*r*rr));
+    }
+    const lp = [], lc = [], maxD = R*0.33, seen = new Set();
+    for (let i=0;i<nn;i++){
+      const near = [];
+      for (let j=0;j<nn;j++) if (j!==i){ const d = nodes[i].distanceTo(nodes[j]); if (d < maxD) near.push([d,j]); }
+      near.sort((x,y) => x[0]-y[0]);
+      for (const [d,j] of near.slice(0, 3 + (rnd()<0.4?1:0))){
+        const key = i<j ? i+'_'+j : j+'_'+i; if (seen.has(key)) continue; seen.add(key);
+        const a = nodes[i], b = nodes[j], t = 0.35 + 0.65*(1 - d/maxD), cc = col.clone().lerp(ice, 0.35).multiplyScalar(t);
+        lp.push(a.x,a.y,a.z, b.x,b.y,b.z); lc.push(cc.r,cc.g,cc.b, cc.r,cc.g,cc.b);
       }
     }
-    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-    const lineMat = new THREE.LineBasicMaterial({ color:o.color, transparent:true, opacity:o.opacity, fog:false, depthWrite:false });
-    const globe = new THREE.LineSegments(geo, lineMat);
-    const fill = new THREE.Mesh(new THREE.SphereGeometry(R*0.995, 40, 28),
-      new THREE.MeshBasicMaterial({ color:0x01070b, fog:false, polygonOffset:true, polygonOffsetFactor:1, polygonOffsetUnits:1 }));
-    // brighter outline ring so the silhouette reads cleanly against the stars
-    const rimPts = []; circlePts(rimPts, R, 0, 128);
-    const rimGeo = new THREE.BufferGeometry(); rimGeo.setAttribute('position', new THREE.Float32BufferAttribute(rimPts, 3));
-    const rim = new THREE.LineLoop ? new THREE.LineSegments(rimGeo, new THREE.LineBasicMaterial({ color:o.color, transparent:true, opacity:Math.min(1, o.opacity*1.8), fog:false })) : null;
-    const spin = new THREE.Group(); spin.add(fill); spin.add(globe);
+    const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(lp,3)); lg.setAttribute('color', new THREE.Float32BufferAttribute(lc,3));
+    const links = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ vertexColors:true, transparent:true, opacity:o.opacity*0.85, depthWrite:false, blending:A, fog:false }));
+    const np = new Float32Array(nn*3); nodes.forEach((v,i) => np.set([v.x,v.y,v.z], i*3));
+    const ng = new THREE.BufferGeometry(); ng.setAttribute('position', new THREE.BufferAttribute(np,3));
+    const nodePts = new THREE.Points(ng, new THREE.PointsMaterial({ color:ice, size: R > 60 ? 3.6 : 2.6, sizeAttenuation:false, map:_dotTex,
+      transparent:true, opacity:Math.min(1, o.opacity*1.8), depthWrite:false, blending:A, fog:false }));
+    const shell = new THREE.Group(); shell.add(links); shell.add(nodePts);
+    // soft halo ring behind the limb
+    const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map:_haloTex, color:col, transparent:true, opacity:o.opacity*0.9, depthWrite:false, blending:A, fog:false }));
+    halo.scale.setScalar(R*2.75); halo.renderOrder = -1;
+    const spin = new THREE.Group(); spin.add(fill); spin.add(dots); spin.add(glow);
     spin.rotation.z = o.axisTilt || 0;
-    g.add(spin);
-    if (rim){ rim.userData.billboard = true; g.add(rim); }
-    if (o.rings){
-      const rp = [];
-      for (const k of o.rings) circlePts(rp, R*k, 0, 128);
-      const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.Float32BufferAttribute(rp, 3));
-      const rings = new THREE.LineSegments(rg, new THREE.LineBasicMaterial({ color:o.color, transparent:true, opacity:o.opacity*0.9, fog:false }));
-      rings.rotation.x = o.ringTilt || 0.35; rings.rotation.z = o.ringRoll || 0.2;
-      g.add(rings);
-    }
+    shell.rotation.z = (o.axisTilt || 0)*0.6 + 0.3;
+    g.add(halo); g.add(spin); g.add(shell);
     g.position.copy(o.pos);
-    g.userData = { spin, rim, speed:o.spinSpeed || 0.02 };
+    g.userData = { spin, shell, rim:null, speed:o.spinSpeed || 0.02 };
     sky.add(g);
     return g;
   }
   const planets = [
     // the landmark planet (rings removed per Orlando)
-    makeWirePlanet({ radius:150, lat:10, lon:12, color:0x0bd5ed, opacity:0.55, axisTilt:0.25,
+    makeWirePlanet({ radius:150, color:0x0bd5ed, opacity:0.55, axisTilt:0.25,
       pos:new THREE.Vector3(-520, 40, -880), spinSpeed:0.03 }),
     // its moon
-    makeWirePlanet({ radius:26, lat:6, lon:6, color:0xd1faff, opacity:0.6, axisTilt:-0.4,
+    makeWirePlanet({ radius:26, color:0x7fe9f5, opacity:0.6, axisTilt:-0.4,
       pos:new THREE.Vector3(-250, 150, -900), spinSpeed:0.08 }),
     // a second, distant world behind your starting heading, so there's a landmark when you turn around
-    makeWirePlanet({ radius:95, lat:8, lon:10, color:0x0bd5ed, opacity:0.45, axisTilt:-0.5,
+    makeWirePlanet({ radius:95, color:0x0bd5ed, opacity:0.45, axisTilt:-0.5,
       pos:new THREE.Vector3(620, -60, 760), spinSpeed:0.02 }),
   ];
   function updatePlanets(dt){
     for (const p of planets){
       p.userData.spin.rotation.y += p.userData.speed*dt;
-      // keep the silhouette ring facing the camera
+      if (p.userData.shell) p.userData.shell.rotation.y -= p.userData.speed*0.6*dt; // network shell drifts the other way
       if (p.userData.rim) p.userData.rim.quaternion.copy(camera.quaternion).multiply(_rimFix);
     }
   }
