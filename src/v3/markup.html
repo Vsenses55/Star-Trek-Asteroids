@@ -195,45 +195,45 @@
   #ov-sub{ left:50%; top:475px; transform:translateX(-50%); text-align:center; font-family:var(--f-num); font-weight:500;
     font-size:24px; line-height:30px; text-box:trim-both cap alphabetic; }
   #ov-sub .l1{ color:#fff; } #ov-sub .l2{ color:var(--cyan); }
-  /* CLICK TO … button — Figma "Gamescreen Overlay" › Meter (2276:979): 532.24×120.96 at 694.64,584, r63.36, 6px ring
-     (pale ice → cyan), rgba(0,0,0,.6) fill, inner glow 0 0 20px 10px rgba(137,230,241,.6), Orbitron ExtraBold 36 white.
-     Motion (ours): idle = slow breathing glow + a light glint that circles the ring + a scan sweep across the face;
-     hover = ring brightens, glow widens, glint speeds up (text doesn't move); press = quick dip. */
+  /* Overlay button — Figma "Gamescreen Overlay" › Meter (2276:979, re-read 2026-12-15): 438×116 at 742,587, pill
+     (r110), 1px #068796 hairline, fill #243f42 @50%, Orbitron ExtraBold 36 white, padding 40.
+     Effects: outer glow 0 0 6px 6px #0bd5ed26; inner shadows inset ±8px 0 0 #0bd5ed99 (the bright crescents on the
+     rounded ends) + inset 0 0 14px 14px #006f7cb3; "Soft diagonal lines" shader — 1px lines on a 3px pitch running
+     top-left → bottom-right, crests tinted 18% toward #99e6ff, troughs darkened 10%, white text left untouched.
+     The shader is WebGPU/HTML-in-Canvas in Figma; here it's the same math as a CSS stripe layer under the label.
+     Motion (ours, kept): idle = breathing glow + a glint circling the hairline + a light sweep; hover = brighter
+     glow and crescents, faster glint, text glow (label doesn't move); press = quick dip. */
   @property --glint{ syntax:'<angle>'; inherits:false; initial-value:0deg; }
-  /* labels are short now (ENGAGE / RESUME / TRY AGAIN / RACE AGAIN), so the button is narrower, as in the overlay reference */
-  #ov-btn{ left:760px; top:584px; width:400px; height:120.96px; display:flex; align-items:center; justify-content:center;
-    border-radius:63.36px; overflow:hidden;
-    /* detail (Orlando's reference, 2026-12-15): dark teal glass with a fine diagonal line pattern */
-    background:repeating-linear-gradient(135deg, rgba(209,250,255,.055) 0 1px, transparent 1px 6px), linear-gradient(180deg, rgba(6,30,38,.82), rgba(2,12,16,.86));
-    box-shadow:0 4.32px 5.76px rgba(0,0,0,.1), 0 0 18px rgba(11,213,237,.22);
+  #ov-btn{ left:50%; top:587px; min-width:438px; height:116px; padding:0 40px; box-sizing:border-box;
+    transform:translateX(-50%); display:flex; align-items:center; justify-content:center;
+    border-radius:110px; overflow:hidden; background:rgba(36,63,66,.5);
+    box-shadow:0 0 6px 6px rgba(11,213,237,.15);
     font-family:var(--f-num); font-weight:800; font-size:36px; color:#fff; letter-spacing:0;
     transition:box-shadow .3s, transform .15s; animation:btnBreathe 3.2s ease-in-out infinite; }
-  /* ring: base gradient + a bright glint that travels around it (conic, angle animated) */
-  /* super-thin outline + the travelling glint */
-  #ov-btn::before{ content:""; position:absolute; inset:0; border-radius:inherit; padding:1px; z-index:2;
-    background:conic-gradient(from var(--glint), rgba(255,255,255,0) 0deg, rgba(255,255,255,.95) 18deg, rgba(255,255,255,0) 40deg, rgba(255,255,255,0) 360deg),
-               linear-gradient(90deg, rgba(209,250,255,.75) 0%, rgba(11,213,237,.6) 50%, rgba(11,213,237,.8) 100%);
+  /* inner shadows (end crescents + teal inner glow) + the light sweep */
+  #ov-btn::after{ content:""; position:absolute; inset:0; border-radius:inherit; z-index:1; pointer-events:none;
+    box-shadow:inset -8px 0 0 0 rgba(11,213,237,.6), inset 8px 0 0 0 rgba(11,213,237,.6), inset 0 0 14px 14px rgba(0,111,124,.7);
+    background:linear-gradient(100deg, transparent 0%, transparent 42%, rgba(209,250,255,.16) 50%, transparent 58%, transparent 100%) no-repeat;
+    background-size:220% 100%; background-position:160% 0; animation:btnSweep 4.8s ease-in-out infinite 1.2s;
+    transition:box-shadow .3s; }
+  /* soft diagonal lines (Figma shader) over the whole face, below the label */
+  #ov-btn .caps{ position:absolute; inset:0; border-radius:inherit; z-index:2; pointer-events:none;
+    background:repeating-linear-gradient(45deg, rgba(153,230,255,.13) 0 1px, rgba(0,0,0,.08) 1px 3px); }
+  /* 1px #068796 hairline + the travelling glint */
+  #ov-btn::before{ content:""; position:absolute; inset:0; border-radius:inherit; padding:1px; z-index:3;
+    background:conic-gradient(from var(--glint), rgba(255,255,255,0) 0deg, rgba(255,255,255,.9) 18deg, rgba(255,255,255,0) 40deg, rgba(255,255,255,0) 360deg),
+               linear-gradient(#068796, #068796);
     -webkit-mask:linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
     -webkit-mask-composite:xor; mask:linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
     animation:btnGlint 6s linear infinite; }
-  /* inner glow + scan sweep across the face */
-  #ov-btn::after{ content:""; position:absolute; inset:0; border-radius:inherit; z-index:1; pointer-events:none;
-    box-shadow:inset 0 0 22px 2px rgba(11,213,237,.22);
-    background:linear-gradient(100deg, transparent 0%, transparent 42%, rgba(209,250,255,.16) 50%, transparent 58%, transparent 100%) no-repeat;
-    background-size:220% 100%; background-position:160% 0; animation:btnSweep 4.8s ease-in-out infinite 1.2s; }
-  /* corner highlights: bright crescents on the rounded ends (a left/right-only border follows the curve and tapers out) */
-  #ov-btn .caps{ position:absolute; inset:0; border-radius:inherit; z-index:2; pointer-events:none;
-    border:4px solid transparent; border-left-color:var(--cyan); border-right-color:var(--cyan);
-    filter:drop-shadow(0 0 4px rgba(11,213,237,.9)) drop-shadow(0 0 10px rgba(11,213,237,.35)); transition:filter .3s; }
-  #ov-btn:hover .caps{ border-left-color:#7fe9f5; border-right-color:#7fe9f5; filter:drop-shadow(0 0 6px rgba(11,213,237,1)) drop-shadow(0 0 16px rgba(11,213,237,.55)); }
-  #ov-btn span{ position:relative; z-index:3; text-box:trim-both cap alphabetic; line-height:1; text-shadow:0 0 0 rgba(209,250,255,0); transition:text-shadow .3s; }
-  #ov-btn:hover{ box-shadow:0 4.32px 5.76px rgba(0,0,0,.1), 0 0 30px rgba(11,213,237,.55), 0 0 70px rgba(11,213,237,.2);
-    animation:none; } /* hover = glow only; the label stays put */
-  #ov-btn:hover::before{ animation-duration:1.6s; filter:brightness(1.25); }
-  #ov-btn:hover::after{ animation-duration:1.8s; animation-delay:0s; box-shadow:inset 0 0 26px 4px rgba(11,213,237,.38); }
+  #ov-btn span{ position:relative; z-index:4; text-box:trim-both cap alphabetic; line-height:1; text-shadow:0 0 0 rgba(209,250,255,0); transition:text-shadow .3s; }
+  #ov-btn:hover{ box-shadow:0 0 8px 7px rgba(11,213,237,.28), 0 0 40px rgba(11,213,237,.3); animation:none; }
+  #ov-btn:hover::before{ animation-duration:1.6s; filter:brightness(1.4); }
+  #ov-btn:hover::after{ animation-duration:1.8s; animation-delay:0s;
+    box-shadow:inset -8px 0 0 0 rgba(127,233,245,.9), inset 8px 0 0 0 rgba(127,233,245,.9), inset 0 0 18px 14px rgba(0,140,156,.75); }
   #ov-btn:hover span{ text-shadow:0 0 12px rgba(209,250,255,.7); }
-  #ov-btn:active{ transform:scale(.975); box-shadow:0 0 50px rgba(209,250,255,.7); }
-  @keyframes btnBreathe{ 50%{ box-shadow:0 4.32px 5.76px rgba(0,0,0,.1), 0 0 30px rgba(11,213,237,.42); } }
+  #ov-btn:active{ transform:translateX(-50%) scale(.975); box-shadow:0 0 50px rgba(209,250,255,.6); }
+  @keyframes btnBreathe{ 50%{ box-shadow:0 0 6px 6px rgba(11,213,237,.15), 0 0 30px rgba(11,213,237,.32); } }
   @keyframes btnGlint{ to{ --glint:360deg; } }
   @keyframes btnSweep{ 0%{ background-position:160% 0; } 45%,100%{ background-position:-60% 0; } }
   #ov-keys{ left:230px; top:840px; width:1460px; height:132px; display:flex; align-items:center; justify-content:center; gap:80px;
