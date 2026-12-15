@@ -227,7 +227,7 @@
   /* 2.5px #068796 outline (thickened 2026-12-15 so the glint reads) + the travelling glint */
   #ov-btn::before{ content:""; position:absolute; inset:0; border-radius:inherit; padding:2.5px; z-index:3;
     background:conic-gradient(from var(--glint), rgba(255,255,255,0) 0deg, rgba(255,255,255,1) 18deg, rgba(255,255,255,0) 44deg, rgba(255,255,255,0) 360deg),
-               linear-gradient(#068796, #068796);
+               linear-gradient(#025C67, #025C67); /* Orlando 2026-12-15: a touch darker than the end crescents (Figma #068796) */
     -webkit-mask:linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
     -webkit-mask-composite:xor; mask:linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
     animation:btnGlint 6s linear infinite; }
