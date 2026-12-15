@@ -207,27 +207,35 @@
   @property --glint{ syntax:'<angle>'; inherits:false; initial-value:0deg; }
   /* labels are short now (ENGAGE / RESUME / TRY AGAIN / RACE AGAIN), so the button is narrower, as in the overlay reference */
   #ov-btn{ left:760px; top:584px; width:400px; height:120.96px; display:flex; align-items:center; justify-content:center;
-    border-radius:63.36px; background:rgba(0,0,0,.6); overflow:hidden;
+    border-radius:63.36px; overflow:hidden;
+    /* detail (Orlando's reference, 2026-12-15): dark teal glass with a fine diagonal line pattern */
+    background:repeating-linear-gradient(135deg, rgba(209,250,255,.055) 0 1px, transparent 1px 6px), linear-gradient(180deg, rgba(6,30,38,.82), rgba(2,12,16,.86));
     box-shadow:0 4.32px 5.76px rgba(0,0,0,.1), 0 0 18px rgba(11,213,237,.22);
     font-family:var(--f-num); font-weight:800; font-size:36px; color:#fff; letter-spacing:0;
     transition:box-shadow .3s, transform .15s; animation:btnBreathe 3.2s ease-in-out infinite; }
   /* ring: base gradient + a bright glint that travels around it (conic, angle animated) */
-  #ov-btn::before{ content:""; position:absolute; inset:0; border-radius:inherit; padding:6px; z-index:2;
+  /* super-thin outline + the travelling glint */
+  #ov-btn::before{ content:""; position:absolute; inset:0; border-radius:inherit; padding:1px; z-index:2;
     background:conic-gradient(from var(--glint), rgba(255,255,255,0) 0deg, rgba(255,255,255,.95) 18deg, rgba(255,255,255,0) 40deg, rgba(255,255,255,0) 360deg),
-               linear-gradient(90deg, #d1faff 0%, #9adde5 40%, var(--cyan) 100%);
+               linear-gradient(90deg, rgba(209,250,255,.75) 0%, rgba(11,213,237,.6) 50%, rgba(11,213,237,.8) 100%);
     -webkit-mask:linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
     -webkit-mask-composite:xor; mask:linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
     animation:btnGlint 6s linear infinite; }
   /* inner glow + scan sweep across the face */
   #ov-btn::after{ content:""; position:absolute; inset:0; border-radius:inherit; z-index:1; pointer-events:none;
-    box-shadow:inset 0 0 20px 10px rgba(137,230,241,.6);
+    box-shadow:inset 0 0 22px 2px rgba(11,213,237,.22);
     background:linear-gradient(100deg, transparent 0%, transparent 42%, rgba(209,250,255,.16) 50%, transparent 58%, transparent 100%) no-repeat;
     background-size:220% 100%; background-position:160% 0; animation:btnSweep 4.8s ease-in-out infinite 1.2s; }
+  /* corner highlights: bright crescents on the rounded ends (a left/right-only border follows the curve and tapers out) */
+  #ov-btn .caps{ position:absolute; inset:0; border-radius:inherit; z-index:2; pointer-events:none;
+    border:4px solid transparent; border-left-color:var(--cyan); border-right-color:var(--cyan);
+    filter:drop-shadow(0 0 4px rgba(11,213,237,.9)) drop-shadow(0 0 10px rgba(11,213,237,.35)); transition:filter .3s; }
+  #ov-btn:hover .caps{ border-left-color:#7fe9f5; border-right-color:#7fe9f5; filter:drop-shadow(0 0 6px rgba(11,213,237,1)) drop-shadow(0 0 16px rgba(11,213,237,.55)); }
   #ov-btn span{ position:relative; z-index:3; text-box:trim-both cap alphabetic; line-height:1; text-shadow:0 0 0 rgba(209,250,255,0); transition:text-shadow .3s; }
   #ov-btn:hover{ box-shadow:0 4.32px 5.76px rgba(0,0,0,.1), 0 0 30px rgba(11,213,237,.55), 0 0 70px rgba(11,213,237,.2);
     animation:none; } /* hover = glow only; the label stays put */
   #ov-btn:hover::before{ animation-duration:1.6s; filter:brightness(1.25); }
-  #ov-btn:hover::after{ animation-duration:1.8s; animation-delay:0s; box-shadow:inset 0 0 24px 12px rgba(137,230,241,.75); }
+  #ov-btn:hover::after{ animation-duration:1.8s; animation-delay:0s; box-shadow:inset 0 0 26px 4px rgba(11,213,237,.38); }
   #ov-btn:hover span{ text-shadow:0 0 12px rgba(209,250,255,.7); }
   #ov-btn:active{ transform:scale(.975); box-shadow:0 0 50px rgba(209,250,255,.7); }
   @keyframes btnBreathe{ 50%{ box-shadow:0 4.32px 5.76px rgba(0,0,0,.1), 0 0 30px rgba(11,213,237,.42); } }
@@ -515,7 +523,7 @@
     <div class="ov num trim" id="ov-score">0</div>
     <div class="ov cyan" id="ov-title">ROUND ONE</div>
     <div class="ov" id="ov-sub"><div class="l1">THE ASTEROIDS ARE COMING FOR YOU</div><div class="l2">CLEAR THEM BEFORE THE CLOCK RUNS OUT &nbsp;•&nbsp; EACH ROUND GETS HARDER</div></div>
-    <div class="ov" id="ov-btn"><span id="ov-btn-txt">ENGAGE</span></div>
+    <div class="ov" id="ov-btn"><i class="caps"></i><span id="ov-btn-txt">ENGAGE</span></div>
     <div class="ov" id="ov-link" hidden>MISSION MAP</div>
     <div class="ov" id="ov-map">
       <div id="map-title">SHUTTLECRAFT CERTIFICATION</div>
