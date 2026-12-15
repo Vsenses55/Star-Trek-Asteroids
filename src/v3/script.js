@@ -115,44 +115,49 @@
     const dg = new THREE.BufferGeometry(); dg.setAttribute('position', new THREE.BufferAttribute(dp,3)); dg.setAttribute('color', new THREE.BufferAttribute(dc,3));
     const dots = new THREE.Points(dg, new THREE.PointsMaterial({ size: R > 60 ? 2.5 : 1.8, sizeAttenuation:false, map:_dotTex, vertexColors:true,
       transparent:true, opacity:Math.min(1, o.opacity*1.1), depthWrite:false, blending:A, fog:false }));
-    // plexus network that draws the sphere itself (Orlando 2026-12-15: let the polygons form the planet, not a coloured
-    // ball): an even lattice of nodes hugging the surface (R×1.01–1.05) joined to their nearest neighbours into a loose
-    // triangulated globe, plus a few stray nodes floating just off it (dimmer), as in the reference.
-    const ns = R > 60 ? 230 : 70, nl = Math.round(ns*0.16), nodes = [], outer = [];
-    for (let i=0;i<ns;i++){
-      const y = 1 - (i+0.5)/ns*2, r = Math.sqrt(1-y*y), th = i*2.399963;
-      const v = new THREE.Vector3(Math.cos(th)*r, y, Math.sin(th)*r);
-      v.x += (rnd()-0.5)*0.16; v.y += (rnd()-0.5)*0.16; v.z += (rnd()-0.5)*0.16;
-      nodes.push(v.normalize().multiplyScalar(R*(1.01 + rnd()*0.04))); outer.push(false);
-    }
-    for (let i=0;i<nl;i++){
-      const u = rnd()*2-1, th = rnd()*Math.PI*2, r = Math.sqrt(1-u*u), rr = R*(1.06 + rnd()*0.1);
-      nodes.push(new THREE.Vector3(Math.cos(th)*r*rr, u*rr, Math.sin(th)*r*rr)); outer.push(true);
-    }
-    const nn = nodes.length, sp = R*Math.sqrt(4*Math.PI/ns), maxD = sp*1.75;
-    const lp = [], lc = [], seen = new Set();
-    for (let i=0;i<nn;i++){
-      const near = [];
-      for (let j=0;j<nn;j++) if (j!==i){ const d = nodes[i].distanceTo(nodes[j]); if (d < maxD*(outer[i]?1.4:1)) near.push([d,j]); }
-      near.sort((x,y) => x[0]-y[0]);
-      for (const [d,j] of near.slice(0, outer[i] ? 3 : 4 + (rnd()<0.4?1:0))){
-        const key = i<j ? i+'_'+j : j+'_'+i; if (seen.has(key)) continue; seen.add(key);
-        const a = nodes[i], b = nodes[j], t = (outer[i]||outer[j] ? 0.45 : 0.7) + 0.3*rnd(), cc = col.clone().lerp(ice, 0.3).multiplyScalar(t);
-        lp.push(a.x,a.y,a.z, b.x,b.y,b.z); lc.push(cc.r,cc.g,cc.b, cc.r,cc.g,cc.b);
+    // Plexus (Orlando 2026-12-15, after the network-globe reference): two separate layers.
+    //  1. surface mesh — an even lattice of nodes on the surface (R×1.005–1.02) linked to nearest neighbours into a loose
+    //     triangulated globe; faint lines, so the polygons carry the shape without shouting. Turns with the core.
+    //  2. outer shell — a looser cage well off the surface (R×1.18–1.32), linked only among itself, dimmer, turning the
+    //     other way, so it reads as separate from the planet.
+    function plexus(n, rMin, rMax, even, kMin, kExtra, reach, lineK, nodeK, nodeSize){
+      const pts = [];
+      for (let i=0;i<n;i++){
+        let v;
+        if (even){
+          const y = 1 - (i+0.5)/n*2, r = Math.sqrt(1-y*y), th = i*2.399963;
+          v = new THREE.Vector3(Math.cos(th)*r + (rnd()-0.5)*0.16, y + (rnd()-0.5)*0.16, Math.sin(th)*r + (rnd()-0.5)*0.16);
+        } else { const u = rnd()*2-1, th = rnd()*Math.PI*2, r = Math.sqrt(1-u*u); v = new THREE.Vector3(Math.cos(th)*r, u, Math.sin(th)*r); }
+        pts.push(v.normalize().multiplyScalar(R*(rMin + rnd()*(rMax-rMin))));
       }
+      const maxD = R*Math.sqrt(4*Math.PI/n)*reach, lp = [], lc = [], seen = new Set();
+      for (let i=0;i<n;i++){
+        const near = [];
+        for (let j=0;j<n;j++) if (j!==i){ const d = pts[i].distanceTo(pts[j]); if (d < maxD) near.push([d,j]); }
+        near.sort((x,y) => x[0]-y[0]);
+        for (const [d,j] of near.slice(0, kMin + (rnd()<kExtra?1:0))){
+          const key = i<j ? i+'_'+j : j+'_'+i; if (seen.has(key)) continue; seen.add(key);
+          const cc = col.clone().lerp(ice, 0.3).multiplyScalar(lineK*(0.6 + 0.4*rnd()));
+          lp.push(pts[i].x,pts[i].y,pts[i].z, pts[j].x,pts[j].y,pts[j].z); lc.push(cc.r,cc.g,cc.b, cc.r,cc.g,cc.b);
+        }
+      }
+      const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(lp,3)); lg.setAttribute('color', new THREE.Float32BufferAttribute(lc,3));
+      const np = new Float32Array(n*3), nc = new Float32Array(n*3);
+      pts.forEach((v,i) => { np.set([v.x,v.y,v.z], i*3); const cc = ice.clone().lerp(col, 0.25).multiplyScalar(nodeK*(0.7 + rnd()*0.3)); nc.set([cc.r,cc.g,cc.b], i*3); });
+      const ng = new THREE.BufferGeometry(); ng.setAttribute('position', new THREE.BufferAttribute(np,3)); ng.setAttribute('color', new THREE.BufferAttribute(nc,3));
+      const grp = new THREE.Group();
+      grp.add(new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ vertexColors:true, transparent:true, opacity:o.opacity, depthWrite:false, blending:A, fog:false })));
+      grp.add(new THREE.Points(ng, new THREE.PointsMaterial({ vertexColors:true, size:nodeSize, sizeAttenuation:false, map:_dotTex,
+        transparent:true, opacity:Math.min(1, o.opacity*2), depthWrite:false, blending:A, fog:false })));
+      return grp;
     }
-    const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(lp,3)); lg.setAttribute('color', new THREE.Float32BufferAttribute(lc,3));
-    const links = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ vertexColors:true, transparent:true, opacity:Math.min(1, o.opacity*1.25), depthWrite:false, blending:A, fog:false }));
-    const np = new Float32Array(nn*3), nc = new Float32Array(nn*3);
-    nodes.forEach((v,i) => { np.set([v.x,v.y,v.z], i*3); const cc = ice.clone().lerp(col, 0.25).multiplyScalar(outer[i] ? 0.55 : 0.8 + rnd()*0.4); nc.set([cc.r,cc.g,cc.b], i*3); });
-    const ng = new THREE.BufferGeometry(); ng.setAttribute('position', new THREE.BufferAttribute(np,3)); ng.setAttribute('color', new THREE.BufferAttribute(nc,3));
-    const nodePts = new THREE.Points(ng, new THREE.PointsMaterial({ vertexColors:true, size: R > 60 ? 4 : 2.8, sizeAttenuation:false, map:_dotTex,
-      transparent:true, opacity:Math.min(1, o.opacity*2), depthWrite:false, blending:A, fog:false }));
-    const shell = new THREE.Group(); shell.add(links); shell.add(nodePts);
+    const big = R > 60;
+    const surface = plexus(big ? 150 : 46, 1.005, 1.02, true, 3, 0.5, 1.7, 0.5, 0.95, big ? 3.4 : 2.4);
+    const shell = plexus(big ? 110 : 30, 1.18, 1.32, true, 3, 0.4, 1.6, 0.34, 0.6, big ? 2.8 : 2);
     // soft halo ring behind the limb
     const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map:_haloTex, color:col, transparent:true, opacity:o.opacity*0.9, depthWrite:false, blending:A, fog:false }));
     halo.scale.setScalar(R*2.75); halo.renderOrder = -1;
-    const spin = new THREE.Group(); spin.add(fill); spin.add(dots); spin.add(glow);
+    const spin = new THREE.Group(); spin.add(fill); spin.add(dots); spin.add(glow); spin.add(surface);
     spin.rotation.z = o.axisTilt || 0;
     shell.rotation.z = (o.axisTilt || 0)*0.6 + 0.3;
     g.add(spin); g.add(shell); // halo sprite dropped (Orlando: the glow shouldn't define the shape)
