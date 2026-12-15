@@ -1344,6 +1344,50 @@
     engine.lp.frequency.setTargetAtTime(110 + speedFrac*80 + t*300, now, 0.15);
   }
   function toggleMute(){ muted = !muted; muteEl.textContent = muted ? 'SOUND OFF' : 'SOUND ON'; }
+  // UI sounds (2026-12-15, Orlando): console-style blips for the overlay CTA and the mission cards.
+  // CTA hover = a soft rising glass blip; CTA click = a bright two-step "engage" chirp with a small air whoosh.
+  // Card hover = a short muted low tick; card select = a quick two-note console beep; locked card = a dull low buzz.
+  // (Browsers only allow sound after the first click/key, so hovers are silent until then.)
+  function uiTone(ac, t0, f0, f1, dur, vol, type, lp){
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.type = type; o.frequency.setValueAtTime(f0, t0); if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, t0 + dur*0.8);
+    g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    let out = g;
+    if (lp){ const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = lp; g.connect(f); out = f; }
+    o.connect(g); out.connect(ac.destination); o.start(t0); o.stop(t0 + dur + 0.02);
+  }
+  function uiAudio(){ return (actx && actx.state === 'running' && !muted) ? actx : null; } // hover never wakes audio by itself
+  function sfxBtnHover(){
+    const ac = uiAudio(); if (!ac) return; const t = ac.currentTime;
+    uiTone(ac, t, 1180, 1760, 0.11, 0.035, 'sine');
+    uiTone(ac, t + 0.02, 2360, 2640, 0.07, 0.012, 'triangle');
+  }
+  function sfxBtnClick(){
+    const ac = audio(); if (!ac) return; const t = ac.currentTime;
+    uiTone(ac, t, 880, 880, 0.09, 0.07, 'triangle');
+    uiTone(ac, t + 0.07, 1320, 1760, 0.22, 0.08, 'triangle');
+    uiTone(ac, t + 0.07, 660, 660, 0.2, 0.025, 'sine');
+    const n = ac.sampleRate*0.3, b = ac.createBuffer(1, n, ac.sampleRate), d = b.getChannelData(0);
+    for (let i=0;i<n;i++) d[i] = (Math.random()*2-1) * (1 - i/n);
+    const src = ac.createBufferSource(), bp = ac.createBiquadFilter(), g = ac.createGain();
+    src.buffer = b; bp.type = 'bandpass'; bp.Q.value = 0.8; bp.frequency.setValueAtTime(800, t); bp.frequency.exponentialRampToValueAtTime(4200, t+0.28);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.03, t+0.05); g.gain.exponentialRampToValueAtTime(0.0001, t+0.3);
+    src.connect(bp); bp.connect(g); g.connect(ac.destination); src.start(t);
+  }
+  function sfxCardHover(locked){
+    const ac = uiAudio(); if (!ac) return; const t = ac.currentTime;
+    if (locked) uiTone(ac, t, 220, 200, 0.06, 0.018, 'square', 700);
+    else uiTone(ac, t, 620, 640, 0.07, 0.04, 'square', 1500);
+  }
+  function sfxCardSelect(){
+    const ac = audio(); if (!ac) return; const t = ac.currentTime;
+    uiTone(ac, t, 1046, 1046, 0.07, 0.045, 'square', 2600);
+    uiTone(ac, t + 0.075, 784, 784, 0.1, 0.045, 'square', 2600);
+  }
+  function sfxCardLocked(){
+    const ac = audio(); if (!ac) return; const t = ac.currentTime;
+    uiTone(ac, t, 150, 120, 0.18, 0.05, 'sawtooth', 500);
+  }
   function sfxPhaser(ramp = 0){
     const ac = audio(); if (!ac) return;
     const t = ac.currentTime, out = ac.createGain(), lp = ac.createBiquadFilter();
@@ -2628,7 +2672,7 @@
   }
 
   // --- screens
-  let selM = 0;
+  let selM = 0, cardHover = -1;
   function loadMission(i){
     curM = i; const M = MISSIONS[i];
     gameMode = M.game; if (M.game === 'trial') trialLevel = M.level;
@@ -2646,8 +2690,12 @@
         + '<div class="name">' + M.name + '</div><div class="type">' + M.type + '</div>'
         + '<div class="foot"><div class="stars">' + (M.soon ? '' : [0,1,2].map(s => markerSVG(s < (prog.stars[i] || 0), true)).join('')) + '</div>'
         + '<div class="state">' + (M.soon ? 'SOON' : locked ? 'LOCKED' : done ? 'COMPLETE' : 'READY') + '</div></div>';
+      // hover tick once per card (cards are rebuilt on select, so remember which one the pointer is on)
+      c.addEventListener('pointerenter', () => { if (cardHover !== i){ cardHover = i; sfxCardHover(locked); } });
+      c.addEventListener('pointerleave', () => { if (cardHover === i) cardHover = -1; });
+      if (locked && !M.soon) c.addEventListener('pointerdown', e => { e.stopPropagation(); sfxCardLocked(); });
       if (!locked){
-        c.addEventListener('pointerdown', e => { e.stopPropagation(); if (selM !== i){ selM = i; loadMission(i); renderMap(); ov.btn.textContent = btnLabel(); } });
+        c.addEventListener('pointerdown', e => { e.stopPropagation(); sfxCardSelect(); if (selM !== i){ selM = i; loadMission(i); renderMap(); ov.btn.textContent = btnLabel(); } });
         c.addEventListener('dblclick', e => { e.stopPropagation(); showBrief(i); });
       }
       cards.appendChild(c);
@@ -2700,7 +2748,8 @@
     if (ovState === 'done' && selM === curM && !(curM + 1 < PLAYABLE)) showBrief(curM); // REPLAY MISSION after the last one
     else showMap();
   }
-  ov.btnEl.addEventListener('pointerdown', e => { e.stopPropagation(); primaryAction(); });
+  ov.btnEl.addEventListener('pointerdown', e => { e.stopPropagation(); sfxBtnClick(); primaryAction(); });
+  ov.btnEl.addEventListener('pointerenter', sfxBtnHover);
   ov.link.addEventListener('pointerdown', e => { e.stopPropagation(); linkAction(); });
   // reset progress: two clicks, no browser dialog
   let resetArm = false;
