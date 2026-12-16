@@ -2303,19 +2303,55 @@
   const dfC = new THREE.Vector3(pfColX, pfColY, -PF_COL_S); // colony centre
   const dfGroup = new THREE.Group(); dfGroup.visible = false; scene.add(dfGroup);
   const dfGround = (x, z) => pfH(x, -z);
-  // colonists: little ice stick figures with a glowing head, standing in a ring round the domes
-  const dfFigGeo = new THREE.BufferGeometry().setFromPoints([0,0.9,0, 0,2.1,0, -0.75,1.5,0, 0.75,1.5,0, 0,0.9,0, -0.5,0,0, 0,0.9,0, 0.5,0,0]
-    .reduce((a, v, i, arr) => (i % 3 === 0 ? a.concat([new THREE.Vector3(arr[i], arr[i+1], arr[i+2])]) : a), []));
+  // colonists (2026-12-15, Orlando's reference): little wireframe aliens — big domed head tapering to a narrow chin,
+  // glowing almond eyes, thin ribbed body, long arms — in the same line-art as the terrain (ice edges over a dark fill).
+  // Built from a few low-poly parts; the line material turns red while one is being taken.
+  const dfDark = new THREE.MeshBasicMaterial({ color:0x01070b, polygonOffset:true, polygonOffsetFactor:1, polygonOffsetUnits:1 });
+  const dfAlienParts = (() => {
+    const parts = [];
+    const add = (geo, x, y, z, rz, eye) => { geo.rotateZ(rz || 0); geo.translate(x, y, z); parts.push({ geo, wire:eye ? null : new THREE.WireframeGeometry(geo), eye }); };
+    // head: a tall dome that narrows to a small chin
+    const head = new THREE.SphereGeometry(0.44, 10, 8), hp = head.attributes.position;
+    for (let i=0;i<hp.count;i++){
+      const y = hp.getY(i), k = y < 0 ? 1 + (y/0.44)*0.6 : 1;
+      hp.setX(i, hp.getX(i)*k); hp.setZ(i, hp.getZ(i)*k*0.92); hp.setY(i, y*(y > 0 ? 1.15 : 1.25));
+    }
+    add(head, 0, 2.36, 0);
+    // eyes: big, slanted, glowing
+    for (const sd of [-1, 1]){ const e = new THREE.SphereGeometry(0.1, 8, 5); e.scale(1.7, 0.75, 0.6); add(e, sd*0.15, 2.26, 0.3, sd*0.4, true); }
+    add(new THREE.CylinderGeometry(0.06, 0.075, 0.22, 5), 0, 1.93, 0);                 // neck
+    add(new THREE.CylinderGeometry(0.26, 0.12, 0.78, 7, 3), 0, 1.45, 0);              // ribcage, tapering to a thin waist
+    const pel = new THREE.SphereGeometry(0.19, 7, 4); pel.scale(1.15, 0.7, 0.8); add(pel, 0, 1.03, 0); // pelvis
+    for (const sd of [-1, 1]){
+      add(new THREE.CylinderGeometry(0.06, 0.05, 0.62, 5, 2), sd*0.33, 1.5, 0, sd*0.12);   // upper arm
+      add(new THREE.CylinderGeometry(0.05, 0.035, 0.66, 5, 2), sd*0.4, 0.88, 0, sd*0.05);  // forearm
+      const hand = new THREE.SphereGeometry(0.075, 5, 3); hand.scale(0.8, 1.7, 0.6); add(hand, sd*0.42, 0.47, 0);
+      add(new THREE.CylinderGeometry(0.085, 0.065, 0.52, 5, 2), sd*0.13, 0.74, 0);         // thigh
+      add(new THREE.CylinderGeometry(0.06, 0.05, 0.5, 5, 2), sd*0.14, 0.27, 0);            // shin
+      const foot = new THREE.SphereGeometry(0.08, 5, 3); foot.scale(0.9, 0.45, 1.6); add(foot, sd*0.14, 0.03, 0.06);
+    }
+    return parts;
+  })();
+  function makeAlien(){
+    const g = new THREE.Group();
+    const line = new THREE.LineBasicMaterial({ color:ICE, transparent:true, opacity:0.95 });
+    const eyeMat = new THREE.MeshBasicMaterial({ color:0x5ff0ff });
+    for (const p of dfAlienParts){
+      if (p.eye){ g.add(new THREE.Mesh(p.geo, eyeMat)); continue; }
+      g.add(new THREE.Mesh(p.geo, dfDark)); g.add(new THREE.LineSegments(p.wire, line));
+    }
+    // a soft glow at the eyes so they read from far off
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map:_dotTex, color:0xd1faff, transparent:true, opacity:0.55, blending:THREE.AdditiveBlending, depthWrite:false }));
+    glow.position.set(0, 2.3, 0.2); glow.scale.setScalar(1.6); g.add(glow);
+    return { g, line, eyeMat, glow };
+  }
   const dfColonists = [];
   for (let i=0;i<DF_COLONISTS;i++){
-    const g = new THREE.Group();
-    const body = new THREE.LineSegments(dfFigGeo, new THREE.LineBasicMaterial({ color:ICE, transparent:true }));
-    const head = new THREE.Sprite(new THREE.SpriteMaterial({ map:_dotTex, color:0xd1faff, transparent:true, blending:THREE.AdditiveBlending, depthWrite:false }));
-    head.position.y = 2.6; head.scale.setScalar(1.5);
-    g.add(body); g.add(head); g.scale.setScalar(1.5); dfGroup.add(g);
+    const { g, line, eyeMat, glow } = makeAlien();
+    g.scale.setScalar(1.7); dfGroup.add(g);
     const a = i/DF_COLONISTS*Math.PI*2 + 0.2, r = 54 + (i % 3)*8;
     const home = new THREE.Vector3(dfC.x + Math.cos(a)*r, 0, dfC.z + Math.sin(a)*r); home.y = dfGround(home.x, home.z);
-    dfColonists.push({ g, body, head, home, state:'home', vy:0, dropH:0 });
+    dfColonists.push({ g, head:glow, line, eyeMat, home, state:'home', vy:0, dropH:0 });
   }
   // landers: the red saucers from Part 1's ending, each with a tractor beam
   const dfLanders = [];
@@ -2504,7 +2540,8 @@
     // colonists being beamed glow red
     for (const c of dfColonists){
       const hot = c.state === 'lifted' || dfLanders.some(l => l.active && l.state === 'beam' && l.target === c);
-      c.head.material.color.setHex(hot ? 0xfc4340 : c.state === 'falling' ? 0xffffff : 0xd1faff);
+      const hex = hot ? 0xfc4340 : c.state === 'falling' ? 0xffffff : 0xd1faff;
+      c.head.material.color.setHex(hex); c.line.color.setHex(hex); c.eyeMat.color.setHex(hot ? 0xfc4340 : 0x5ff0ff);
     }
     if (flying && mission === 'flying' && dfAlive() === 0) endMission('COLONY LOST');
     return { best, bestDist };

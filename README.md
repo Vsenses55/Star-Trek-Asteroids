@@ -68,7 +68,7 @@ browser (`localStorage`, key `stta.campaign`). **RESET PROGRESS** (bottom right 
 ### Colony Defense rules (mission 8, Part 2)
 
 - Classic *Defender*, first person, over the colony from Part 1. Turn with the mouse, thrust with E, W / S climb and dive.
-- Landers drop out of the sky, hover over a colonist, beam them up and lift them away. Shoot a lander and its colonist
+- Landers drop out of the sky, hover over a colonist (the colonists are little wireframe aliens), beam them up and lift them away. Shoot a lander and its colonist
   falls: fly into them to catch them (+500), or they land safely if dropped low (+250). Dropped from too high, they're lost.
 - A lander that gets its colonist to the top becomes a fast orange **mutant** that hunts you.
 - Two rounds, each on the fixed clock. Clear every lander and mutant to clear the round. Lose every colonist and the

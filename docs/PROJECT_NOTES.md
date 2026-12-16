@@ -331,3 +331,7 @@
   LANDERS INBOUND; advice line gives a bearing (DEAD AHEAD / TO YOUR LEFT / RIGHT / BEHIND YOU). Radar = scanner (range 330).
 - The colony's beacon (light column + glow) is hidden in Part 2.
 - Debrief title COLONY SAVED. Open: ranks still top out at 15 stars (24 possible now); smart bomb / hyperspace not done.
+- Colonists are now little wireframe aliens (2026-12-15, Orlando's reference; "making things look human is tough"):
+  tall domed head tapering to a narrow chin, glowing slanted almond eyes (+ a soft glow sprite so they read from far off),
+  thin neck, ribcage tapering to a thin waist, long arms, thin legs — low-poly parts drawn as ice wireframe over a dark
+  fill (makeAlien / dfAlienParts). Lines and eyes turn red while one is being taken, white while falling.
