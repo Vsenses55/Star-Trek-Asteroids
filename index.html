@@ -2187,14 +2187,14 @@
   //       ring  (z 0)    — the thick ice main ring (st4, 2.3px) with a soft inner glow and haze, the r67 hairline (st1),
   //                        and the bright highlight arc 34°–58° (st0) that rides the ring as the brackets turn
   //       sweep (z +2.5, behind) — the two translucent scope wedges (st6, 34–58° and 139–163°) brightening toward the
-  //                        rim, and the dim teal radial lines (st5) running through the centre and out past the ring
-  //       marks (z −1.5, in front) — the 12 paired tick marks on the r29 inner circle (st7)
+  //                        rim, and the dim teal radial lines (st5) through the centre, kept inside the main ring; wedges and lines turn independently
+  //       marks (z −1.5, in front) — the 12 paired tick marks on the r29 inner circle (st7), turning and flickering
   //     The layers sit at different depths, so they slide against each other as you fly in. Widths never go under ~1px.
   const GK = GATE_R / 72.6; // world units per SVG unit (the outer arcs at r72.6 sit on GATE_R)
   const coreGeo = new THREE.PlaneGeometry(2*92*GK, 2*92*GK);
   const CORE_VS = 'varying vec2 vP; void main(){ vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
   const CORE_FS = `
-    uniform vec3 uC; uniform float uOp, uRev, uFlash, uLayer, uHi, uK;
+    uniform vec3 uC; uniform float uOp, uRev, uFlash, uLayer, uHi, uK, uT, uWR, uLR;
     varying vec2 vP;
     const float PI = 3.14159265;
     float ln(float d, float hw, float aa){ float w = max(hw, aa*0.75); return (1.0 - smoothstep(w, w + aa, abs(d))) * min(1.0, hw / w + 0.25); }
@@ -2214,21 +2214,27 @@
         float hi = ln(r - 63.0, 2.4, aa) * inArc(ha, 34.0, 58.0, 0.8);
         col = mix(uC, ice, 0.75)*ring*rev + uC*(glowIn + glowOut)*rev + uC*hair*rev + mix(uC, ice, 0.5)*hi*1.2*rev + uC*uFlash*exp(-abs(r-63.0)/9.0)*0.6;
       } else if (uLayer < 1.5){
-        float w1 = inArc(a, 34.5, 58.1, 0.4), w2 = inArc(a, 139.1, 162.8, 0.4);
+        // wedges and lines turn independently (uWR / uLR, degrees); the lines stay inside the main ring
+        float aw = mod(a - uWR + 720.0, 360.0);
+        float w1 = inArc(aw, 34.5, 58.1, 0.4), w2 = inArc(aw, 139.1, 162.8, 0.4);
         float wedge = (w1 + w2) * step(r, 63.0) * (0.02 + 0.13*pow(r/63.0, 2.2));
         float edges = 0.0;
         for (int i = 0; i < 2; i++){
-          float th = radians(i == 0 ? 34.2 : 58.5); vec2 d = vec2(cos(th), sin(th));
+          float th = radians((i == 0 ? 34.2 : 58.5) + uLR); vec2 d = vec2(cos(th), sin(th));
           float off = abs(dot(q, vec2(-d.y, d.x))), along = abs(dot(q, d));
-          edges += ln(off, 0.35, aa) * (along < 63.0 ? 0.28 : 0.28*exp(-(along - 63.0)/14.0));
+          edges += ln(off, 0.12, aa) * 0.24 * (1.0 - smoothstep(50.0, 61.0, along)); // hairlines (Orlando: thinner)
         }
         col = uC*(wedge*uRev + edges*uRev);
       } else {
         float m = 0.0;
         for (int i = 0; i < 12; i++){
-          float th = radians(16.4 + 30.0*float(i)); vec2 d = vec2(cos(th), sin(th)), t = vec2(-d.y, d.x);
+          // the tick pairs turn slowly round the centre and flicker, each on its own beat, with the odd bright blip
+          float fi = float(i), th = radians(16.4 + 30.0*fi - uT*18.0); vec2 d = vec2(cos(th), sin(th)), t = vec2(-d.y, d.x);
+          float f = 0.5 + 0.5*sin(uT*(2.2 + 0.37*fi) + fi*2.3);
+          float blip = step(0.86, fract(sin(fi*12.989 + floor(uT*7.0)*78.233)*43758.5453));
+          float k = 0.22 + 0.78*f*f + blip*0.6;
           vec2 rel = q - d*29.0;
-          for (int j = -1; j <= 1; j += 2){ vec2 c = rel - t*(0.6*float(j)); m += 1.0 - smoothstep(0.32, 0.32 + aa*1.2, length(c)); }
+          for (int j = -1; j <= 1; j += 2){ vec2 c = rel - t*(0.6*float(j)); m += k*(1.0 - smoothstep(0.32, 0.32 + aa*1.2, length(c))); }
         }
         col = mix(uC, ice, 0.6)*m*0.9*uRev;
       }
@@ -2236,10 +2242,15 @@
     }`;
   function coreMat(layer){
     return new THREE.ShaderMaterial({ vertexShader:CORE_VS, fragmentShader:CORE_FS, extensions:{ derivatives:true },
-      uniforms:{ uC:{ value:new THREE.Color(0x0bd5ed) }, uOp:{ value:1 }, uRev:{ value:0 }, uFlash:{ value:0 }, uLayer:{ value:layer }, uHi:{ value:0 }, uK:{ value:GK } },
+      uniforms:{ uC:{ value:new THREE.Color(0x0bd5ed) }, uOp:{ value:1 }, uRev:{ value:0 }, uFlash:{ value:0 }, uLayer:{ value:layer }, uHi:{ value:0 }, uK:{ value:GK }, uT:{ value:0 }, uWR:{ value:0 }, uLR:{ value:0 } },
       transparent:true, blending:THREE.AdditiveBlending, depthWrite:false, fog:false, side:THREE.DoubleSide });
   }
-  function setCore(g, c, op, flash){ for (const m of g.coreMats){ m.uniforms.uC.value.copy(c); m.uniforms.uOp.value = op; m.uniforms.uFlash.value = flash || 0; } }
+  function setCore(g, c, op, flash){
+    const t = reduceMotion ? 0 : performance.now() / 1000;
+    for (const m of g.coreMats){ m.uniforms.uC.value.copy(c); m.uniforms.uOp.value = op; m.uniforms.uFlash.value = flash || 0; m.uniforms.uT.value = t; }
+    // scope wedges sweep round like a radar (≈26°/s); the two radial lines drift slowly the other way (≈7°/s)
+    g.coreMats[1].uniforms.uWR.value = (t * 26) % 360; g.coreMats[1].uniforms.uLR.value = -(t * 7) % 360;
+  }
 
   const gateLineGeos = gatePolys.map(p => ribbonGeo(asPolys([p]), GATE_LINE_W)), gateGlowGeos = gatePolys.map(p => glowGeo(asPolys([p]), GATE_GLOW_W));
   const gates = [];
@@ -2300,7 +2311,6 @@
   function poseGate(g, scale, rot, dialRot){
     for (const l of [g.spin, g.dial, g.still, g.core, g.sweep]) l.scale.setScalar(scale);
     g.spin.rotation.z = rot; g.dial.rotation.z = dialRot;
-    g.sweep.rotation.z = dialRot * 0.6;                       // the scope wedges sweep slowly with the dial
     g.coreMats[0].uniforms.uHi.value = rot * 180 / Math.PI;   // the highlight arc rides round with the brackets
   }
   function sfxGateReveal(){
