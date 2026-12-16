@@ -652,9 +652,9 @@
   // a procedural skybox — no image files — baked once at start into a cube map and used as scene.background.
   // Scattered patches of faint gas (low-frequency mask), domain-warped clouds with ridged filaments at their edges,
   // tinted deep teal ↔ indigo with a little cyan where it's densest. Kept dark so the HUD and line art still pop.
-  const nebulaTex = (() => {
+  function bakeNebula(size, gain){
     const NEB_FS = `
-      varying vec3 vD;
+      varying vec3 vD; uniform float uGain;
       float h(vec3 p){ p = fract(p*0.3183099 + 0.1); p *= 17.0; return fract(p.x*p.y*p.z*(p.x + p.y + p.z)); }
       float n(vec3 x){ vec3 i = floor(x), f = fract(x); f = f*f*(3.0 - 2.0*f);
         return mix(mix(mix(h(i), h(i+vec3(1,0,0)), f.x), mix(h(i+vec3(0,1,0)), h(i+vec3(1,1,0)), f.x), f.y),
@@ -673,18 +673,20 @@
         vec3 col = mix(teal, indigo, smoothstep(0.38, 0.62, hue));
         col = mix(col, cyan, smoothstep(0.55, 1.0, dens)*0.6);
         vec3 base = vec3(0.004, 0.02, 0.039);
-        gl_FragColor = vec4(base + col*dens*1.45, 1.0);
+        gl_FragColor = vec4(base + col*dens*1.45*uGain, 1.0);
       }`;
     const ns = new THREE.Scene();
     ns.add(new THREE.Mesh(new THREE.SphereGeometry(100, 64, 32), new THREE.ShaderMaterial({ side:THREE.BackSide, depthWrite:false,
       vertexShader:'varying vec3 vD; void main(){ vD = position; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
-      fragmentShader:NEB_FS })));
-    const rt = new THREE.WebGLCubeRenderTarget(1024, { generateMipmaps:true, minFilter:THREE.LinearMipmapLinearFilter });
+      uniforms:{ uGain:{ value:gain } }, fragmentShader:NEB_FS })));
+    const rt = new THREE.WebGLCubeRenderTarget(size, { generateMipmaps:true, minFilter:THREE.LinearMipmapLinearFilter });
     const cc = new THREE.CubeCamera(1, 500, rt);
     try { cc.update(renderer, ns); } catch(e){ return null; }
     ns.children[0].geometry.dispose(); ns.children[0].material.dispose();
     return rt.texture;
-  })();
+  }
+  const nebulaTex = bakeNebula(1024, 1);
+  const nebulaDim = bakeNebula(512, 0.4); // the wormhole: a faint glimpse through the tube walls (Orlando 2026-12-16)
   scene.background = nebulaTex;
   skyStars(2600, 900, 1200, 1.4, 0.55, 0xbfe9f2);
   skyStars(360, 900, 1200, 2.4, 0.9, 0xeafcff);
@@ -888,7 +890,9 @@
   // fill so the rock still hides the stars and lines behind it
   const lineGeos = Array.from({length:10}, (_, i) => makeAsteroidGeometry(i*2.3 + 0.9, 0));
   const lineEdges = lineGeos.map(g => new THREE.EdgesGeometry(g, 1));
-  const lineFill = new THREE.MeshBasicMaterial({ color:0x01070b, polygonOffset:true, polygonOffsetFactor:1, polygonOffsetUnits:1 });
+  // see-through rocks (2026-12-16, Orlando: no black fill): the fill draws no colour, only depth, so the sky and stars show
+  // through the rock while its back edges stay hidden. Render order: stars/sky (0) → fill (1) → edges (2).
+  const lineFill = new THREE.MeshBasicMaterial({ colorWrite:false, transparent:true, polygonOffset:true, polygonOffsetFactor:1, polygonOffsetUnits:1 });
   const LINE_COLOR = 0xd1faff;
   let lineArt = true; // L toggles
   const ROCK_COLORS = [0x2a3338, 0x34474e, 0x3b342b];
@@ -898,9 +902,9 @@
   const POOL = 210, rocks = []; // asteroids mode uses up to ~70; the time-trial field uses ~190
   for (let i=0;i<POOL;i++){
     const mat = new THREE.MeshPhongMaterial({ color:ROCK_COLORS[i%3], flatShading:true, shininess:4, specular:0x0a1418, emissive:new THREE.Color(0x0b3a44), emissiveIntensity:0.1 });
-    const mesh = new THREE.Mesh(rockGeos[i % rockGeos.length], mat); mesh.visible = false; scene.add(mesh);
+    const mesh = new THREE.Mesh(rockGeos[i % rockGeos.length], mat); mesh.visible = false; mesh.renderOrder = 1; scene.add(mesh);
     const edgeMat = new THREE.LineBasicMaterial({ color:LINE_COLOR, transparent:true, opacity:0.95 });
-    const edges = new THREE.LineSegments(lineEdges[i % lineEdges.length], edgeMat); mesh.add(edges);
+    const edges = new THREE.LineSegments(lineEdges[i % lineEdges.length], edgeMat); edges.renderOrder = 2; mesh.add(edges);
     rocks.push({ mesh, edges, solidMat:mat, solidGeo:mesh.geometry, lineGeo:lineGeos[i % lineGeos.length],
       active:false, size:3, r:1, vel:new THREE.Vector3(), rot:new THREE.Vector3(), threat:false });
   }
@@ -1728,7 +1732,7 @@
     for (const r of [railGlow, railL, railR]) r.visible = !planetOn; // Planetfall: no leading arrows (Orlando 2026-12-15)
     for (const pl of extraPlanets) pl.visible = planetOn;
     for (const pl of planets) pl.visible = gameMode !== 'wormhole' && !planetOn; // inside the tube: just the tube and the stars
-    scene.background = gameMode === 'wormhole' ? null : nebulaTex; // the tube stays dark; nebula everywhere else
+    scene.background = gameMode === 'wormhole' ? nebulaDim : nebulaTex; // the tube gets a faint version so the wire tunnel still reads
     scene.fog.density = gameMode === 'wormhole' ? WH_FOG : planetOn ? PF_FOG : 0.0042;
     if (gameMode === 'trial'){ saucerTimer = Infinity; startTrial(); }
     else if (gameMode === 'wormhole'){ saucerTimer = 24; startWormhole(); }
