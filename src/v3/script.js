@@ -519,6 +519,7 @@
     if (lockTarget === s) lockTarget = null;
   }
   function destroySaucer(s, byPhaser){
+    if (byPhaser && gameMode === 'wormhole') whBurst(s.mesh.position, RED, true);
     spawnFracture(s.mesh.position, 3, 18, 'red', s.vel);
     spawnImpact(s.mesh.position, s.r * 3.5);
     if (byPhaser) score += (s.small ? 1000 : 200) * (thrustAmt > 0.5 ? 2 : 1);
@@ -1044,6 +1045,7 @@
   }
 
   function splitRock(k, byPhaser){
+    if (byPhaser && gameMode === 'wormhole') whBurst(k.mesh.position, ICE, k.size === 3); // the tube wall lights up round the kill
     const size = k.size, pos = k.mesh.position.clone(), vel = k.vel.clone(), lane = k.lane;
     k.active = false; k.mesh.visible = false;
     if (lockTarget === k) lockTarget = null;
@@ -2129,14 +2131,17 @@
   //     rock in the middle) block parts of it; saucers ride ahead of you and fire back.
   //   • the frame along the tube uses world up (the path never climbs steeply), so the view never rolls on its own.
   // ---------------------------------------------------------------
-  const WH_R = 22, WH_EDGE = WH_R - 2.4, WH_CRUISE = 55, WH_MAX = 100, WH_MIN = 28;
-  const WH_ACC = 45, WH_BRAKE = 50, WH_EASE = 22, WH_EXIT = 4700, WH_STEP = 2, WH_LOOK = 26, WH_FOG = 0.0062;
+  // speeds raised 2026-12-16 (Orlando: "speed up the default state"): cruise 55 → 78, boost 100 → 135. The tube grew from
+  // 4,700 to 6,400 so cruise alone still falls short of the exit (needs ~86 average); set pieces scale with it (WH_K).
+  const WH_R = 22, WH_EDGE = WH_R - 2.4, WH_CRUISE = 78, WH_MAX = 135, WH_MIN = 40;
+  const WH_ACC = 55, WH_BRAKE = 60, WH_EASE = 28, WH_EXIT = 6400, WH_STEP = 2, WH_LOOK = 32, WH_FOG = 0.0062;
+  const WH_K = WH_EXIT / 4700; // set-piece positions were laid out on the original 4,700 tube
   const whGroup = new THREE.Group(); whGroup.visible = false; scene.add(whGroup);
   const _wP = new THREE.Vector3(), _wR = new THREE.Vector3(), _wU = new THREE.Vector3(), _wT = new THREE.Vector3();
   const _wUp = new THREE.Vector3(0,1,0), _wLook = new THREE.Vector3(), _wM = new THREE.Matrix4();
   const whCurve = (() => {
     const pts = [];
-    for (let i=0;i<46;i++){
+    for (let i=0;i<62;i++){
       const k = Math.min(1, i/3); // straight for the first stretch, then long sweeping bends and gentle climbs
       pts.push(new THREE.Vector3(k*(150*Math.sin(i*0.38) + 60*Math.sin(i*0.91 + 1)), k*(24*Math.sin(i*0.27 + 0.5) + 9*Math.sin(i*0.8)), -i*125));
     }
@@ -2185,6 +2190,99 @@
     const tube = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ vertexColors:true }));
     tube.frustumCulled = false; whGroup.add(tube);
   })();
+  // --- panel fills (2026-12-16, Orlando: "randomly fill the polygons… subtle… maybe where you shoot something"):
+  //   the cells between the tube's rings (every 8) and its 16 lines along light up softly and fade.
+  //   • sparkle: single cells flicker on at random 30–500 ahead
+  //   • runners: a line of cells lights in sequence down the tube, faster than you fly, now and then stepping
+  //     round a sector — they lead you on down the path
+  //   • bursts: a kill lights a ripple of cells on the wall nearest it (ice for rocks, red for saucers); a wall
+  //     scrape leaves a small amber one
+  //   A fixed pool of cells, additive and fogged, rewritten in place; an unused cell is black (invisible).
+  const WH_CELL = 8, WH_SECT = 16, FILL_N = 240, FILL_V = 12; // 2 quads per cell (split at the mid angle, to follow the round)
+  const fillPos = new Float32Array(FILL_N * FILL_V * 3), fillCol = new Float32Array(FILL_N * FILL_V * 3);
+  const fillGeo = new THREE.BufferGeometry();
+  fillGeo.setAttribute('position', new THREE.BufferAttribute(fillPos, 3)); fillGeo.setAttribute('color', new THREE.BufferAttribute(fillCol, 3));
+  const fillMesh = new THREE.Mesh(fillGeo, new THREE.MeshBasicMaterial({ vertexColors:true, transparent:true, blending:THREE.AdditiveBlending,
+    depthWrite:false, side:THREE.DoubleSide }));
+  fillMesh.frustumCulled = false; whGroup.add(fillMesh);
+  const fills = Array.from({ length:FILL_N }, () => ({ on:false, key:-1, t:0, delay:0, life:1, peak:0, col:new THREE.Color() }));
+  const _fc = [0,1,2,3,4,5].map(() => new THREE.Vector3()), _fr = new THREE.Vector3(), _fu = new THREE.Vector3(), _fb = new THREE.Vector3();
+  function writeCell(slot, ring, sect){
+    const u0 = ring*WH_CELL, a0 = (sect + 0.5) / WH_SECT * Math.PI*2, da = Math.PI / WH_SECT, rr = WH_R * 0.985;
+    for (let e=0;e<2;e++){
+      whFrame(u0 + e*WH_CELL, _wP, null, _fr, _fu);
+      for (let m=0;m<3;m++){ const a = a0 + m*da; _fc[e*3+m].copy(_wP).addScaledVector(_fr, Math.cos(a)*rr).addScaledVector(_fu, Math.sin(a)*rr); }
+    }
+    // quads (0,1,4,3) and (1,2,5,4), two triangles each
+    const order = [0,1,4, 0,4,3, 1,2,5, 1,5,4];
+    let j = slot * FILL_V * 3;
+    for (const o of order){ const v = _fc[o]; fillPos[j++] = v.x; fillPos[j++] = v.y; fillPos[j++] = v.z; }
+  }
+  function whFill(ring, sect, peak, life, delay, col){
+    if (ring < 0 || ring*WH_CELL > WH_EXIT + 140) return;
+    sect = ((sect % WH_SECT) + WH_SECT) % WH_SECT;
+    const key = ring * WH_SECT + sect;
+    let f = fills.find(x => x.on && x.key === key);
+    if (f){ if (f.delay <= 0 && peak > f.peak * envFill(f)){ f.t = 0; f.peak = peak; f.life = life; f.col.copy(col); } return; } // already lit: brighten it again
+    f = fills.find(x => !x.on);
+    if (!f){ f = fills.reduce((a, b) => (b.t / b.life > a.t / a.life ? b : a)); } // all busy: take the one furthest through its fade
+    const slot = fills.indexOf(f);
+    Object.assign(f, { on:true, key, t:0, delay, life, peak }); f.col.copy(col);
+    writeCell(slot, ring, sect);
+    fillGeo.attributes.position.needsUpdate = true;
+  }
+  // quick rise, long soft fade
+  function envFill(f){ const x = f.t / f.life; return x < 0.15 ? x / 0.15 : Math.pow(1 - (x - 0.15) / 0.85, 1.6); }
+  const ringOf = u => Math.floor(u / WH_CELL), sectOf = a => Math.floor(a / (Math.PI*2) * WH_SECT - 0.5);
+  // a ripple of cells on the wall nearest a world point
+  function whBurst(pos, col, big){
+    if (gameMode !== 'wormhole') return;
+    const u = wh.u + _fb.subVectors(pos, ship.pos).dot(fwd);
+    whFrame(u, _wP, null, _fr, _fu); _fb.subVectors(pos, _wP);
+    const a = Math.atan2(_fb.dot(_fu), _fb.dot(_fr)), r0 = ringOf(u), s0 = sectOf(a < 0 ? a + Math.PI*2 : a);
+    const R = big ? 3.6 : 2.6;
+    for (let di = -4; di <= 4; di++) for (let dj = -3; dj <= 3; dj++){
+      const d = Math.hypot(di, dj*1.3); if (d > R) continue;
+      whFill(r0 + di, s0 + dj, (big ? 1.0 : 0.8) * (1 - d / (R + 0.8)), 0.8 + 0.25*Math.random(), d * 0.06, col);
+    }
+  }
+  let fillSpark = 0, fillRunT = 1.5;
+  const _fcol = new THREE.Color();
+  function updateWormholeFills(rawDt){
+    if (!wh.done && mission === 'flying'){
+      // sparkle
+      fillSpark += rawDt * 16;
+      while (fillSpark >= 1){
+        fillSpark--;
+        const ring = ringOf(wh.u + 30 + Math.random()*470);
+        _fcol.copy(TEAL).lerp(ICE, Math.random()*0.35);
+        whFill(ring, Math.floor(Math.random()*WH_SECT), 0.09 + Math.random()*0.13, 0.9 + Math.random()*1.1, 0, _fcol);
+      }
+      // runners
+      fillRunT -= rawDt;
+      if (fillRunT <= 0){
+        fillRunT = 0.9 + Math.random()*1.3;
+        let ring = ringOf(wh.u + 50 + Math.random()*90), sect = Math.floor(Math.random()*WH_SECT);
+        const n = 10 + Math.floor(Math.random()*10), turn = Math.random() < 0.5 ? -1 : 1, step = 2 + Math.floor(Math.random()*3);
+        for (let k=0;k<n;k++){
+          whFill(ring + k, sect, 0.32 * (1 - k/(n+4)), 0.8, k * 0.042, TEAL); // 8 per 0.042 s ≈ 190/s: outruns you even at full boost
+          if (k % step === step - 1) sect += turn; // spiral a step round now and then
+        }
+      }
+    }
+    for (let i=0;i<FILL_N;i++){
+      const f = fills[i]; if (!f.on) continue;
+      if (f.delay > 0) f.delay -= rawDt; else f.t += rawDt;
+      let b = 0;
+      if (f.t >= f.life){ f.on = false; f.key = -1; }
+      else if (f.delay <= 0) b = f.peak * envFill(f);
+      const r = f.col.r*b, g = f.col.g*b, bl = f.col.b*b;
+      for (let v=0, j=i*FILL_V*3; v<FILL_V; v++){ fillCol[j++] = r; fillCol[j++] = g; fillCol[j++] = bl; }
+    }
+    fillGeo.attributes.color.needsUpdate = true;
+  }
+  function resetWormholeFills(){ for (const f of fills){ f.on = false; f.key = -1; } fillCol.fill(0); fillGeo.attributes.color.needsUpdate = true; fillSpark = 0; fillRunT = 1.2; }
+
   // light pulses that race down the tube ahead of you, and the exit portal (a beacon: no fog, so it shows from far off)
   const ringGeo = (() => { const p = []; circlePts(p, 1, 0, 64); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); return g; })();
   const addMat = (color, opacity, fog) => new THREE.LineBasicMaterial({ color, transparent:true, opacity, blending:THREE.AdditiveBlending, depthWrite:false, fog });
@@ -2207,7 +2305,7 @@
   // gates as scenery (Orlando 2026-12-16: "purely aesthetics"): the time-trial gates, scaled to sit inside the tube,
   // facing down it. Each draws on as it comes into view, keeps turning, and flashes ice and swells out as you pass
   // through it. They score nothing and nothing checks whether you went through. Kept clear of squadrons and plugs.
-  const WH_GATE_U = [480, 1250, 2000, 2780, 3520, 4300, WH_EXIT - 60], WH_GATE_S = 0.8, WH_GATE_SHOW = 620;
+  const WH_GATE_U = [480, 1250, 2000, 2780, 3520, 4300].map(u => Math.round(u*WH_K)).concat(WH_EXIT - 60), WH_GATE_S = 0.8, WH_GATE_SHOW = 620;
   const whGates = WH_GATE_U.map((u, i) => {
     const g = makeGateVisual(whGroup);
     whFrame(u, g.grp.position, _wT, _wR, _wU);
@@ -2259,7 +2357,7 @@
       k.wh = { u, a, rr, du, da }; k.rot.multiplyScalar(0.6);
     };
     // set pieces: debris rings (rocks round the wall, only the centre open) and plugs (a big rock in the middle, edges open)
-    const SETS = [900, 1650, 2400, 3150, 3900];
+    const SETS = [900, 1650, 2400, 3150, 3900].map(u => Math.round(u*WH_K));
     // 900 / 2,400 / 3,900 are saucer squadrons (see WH_SQUADS); the stretch around them is kept clear of rocks
     SETS.forEach((u, i) => {
       if (i % 2 === 1){ add(3, u, 0, 0, 0, 0); for (let j=0;j<4;j++) add(1, u + 12, j*Math.PI/2 + rng(), 13, 0, 0.6); }
@@ -2268,7 +2366,7 @@
     let u = 260;
     while (u < WH_EXIT - 80){
       const f = u / WH_EXIT;
-      u += 58 - 30*f + rng()*30;
+      u += (58 - 30*f + rng()*30) * 1.2; // a little sparser than before: you cover it faster
       if (SETS.some((s, i) => Math.abs(s - u) < (i % 2 ? 60 : 160))) continue;
       const roll = rng(), size = rng() < 0.18 + 0.1*f ? 3 : rng() < 0.55 ? 2 : 1;
       const a = rng()*Math.PI*2, rr = rng() < 0.35 ? rng()*5 : rng()*(WH_R - 3);
@@ -2281,7 +2379,7 @@
   // further back each), weaving round the tube and firing back
   function whSpawnSaucer(a0, back, wob, life, fireDelay){
     const s = saucers.find(x => !x.active); if (!s) return;
-    s.small = wh.u > 3000 && Math.random() < 0.4;
+    s.small = wh.u > 3000*WH_K && Math.random() < 0.4;
     s.r = s.small ? 2.4 : 4.4; s.mesh.scale.setScalar(s.r);
     s.a0 = a0; s.back = back; s.wob = wob; s.phase = Math.random()*6;
     whPoint(wh.u + 300 + back, Math.cos(a0)*10, Math.sin(a0)*10, s.mesh.position);
@@ -2290,7 +2388,7 @@
     startWarble(s);
   }
   // squadrons (in place of the old rock rings): they arrive spread round the tube, take turns firing, stay ~20 s
-  const WH_SQUADS = [[900, 2], [2400, 3], [3900, 3]];
+  const WH_SQUADS = [[900, 2], [2400, 3], [3900, 3]].map(([u, n]) => [Math.round(u*WH_K), n]);
   function whSquads(){
     const q = WH_SQUADS[wh.squad]; if (!q || wh.u < q[0] - 320) return;
     wh.squad++; wh.squadNote = 3.5;
@@ -2303,7 +2401,7 @@
     Object.assign(wh, { u:0, spd:WH_CRUISE, ox:0, oy:0, vx:0, vy:0, wall:0, scrapeNote:0, done:false, squad:0, squadNote:0 }); whAdvKey = ''; whAdvT = 0;
     waveTime = WAVE_TIME; waveBreak = 0;
     whFrame(0, ship.pos, fwd, right, wh.up);
-    placeWormholeRocks(); resetWormholeGates();
+    placeWormholeRocks(); resetWormholeGates(); resetWormholeFills();
   }
   // rocks live in tube coordinates; their world velocity is worked out so the collision-course check still works
   function whMoveRock(k, dt){
@@ -2340,7 +2438,7 @@
       if (vn > 0){
         if (flying && vn > 9 && invuln <= 0 && !wh.done){
           whPoint(wh.u, nx*WH_R, ny*WH_R, _wLook);
-          spawnFracture(_wLook, 1.2, 8, true);
+          spawnFracture(_wLook, 1.2, 8, true); whBurst(_wLook, AMBER, false);
           wh.scrapeNote = 1.4;
           damageShip(22, _wLook);
           if (mission !== 'flying') return 0;
@@ -2411,7 +2509,7 @@
     else if (saucerAlert > 0){ key = 'saucer'; text = 'HOSTILE AHEAD · DODGE ITS FIRE · ONE HIT DESTROYS IT'; }
     else if (need > WH_MAX){ key = 'late'; text = 'FULL BOOST · YOU\'RE FALLING BEHIND'; tone = 'warn'; }
     else if (need > wh.spd + 2){ key = 'pace'; text = 'BEHIND PACE · BOOST (E) · NEED VELOCITY ' + Math.ceil(need*1.2); tone = 'amber'; }
-    else if (WH_EXIT - wh.u < 450){ key = 'exit'; text = 'EXIT AHEAD · HOLD YOUR LINE'; tone = 'good'; }
+    else if (WH_EXIT - wh.u < 600){ key = 'exit'; text = 'EXIT AHEAD · HOLD YOUR LINE'; tone = 'good'; }
     else { key = 'ok'; text = 'ON PACE · EXIT IN ' + whLeft(); }
     whAdvT -= dt;
     if (key === whAdvKey && whAdvT > 0) return; // same kind of hint: refresh its numbers a few times a second
@@ -3287,7 +3385,7 @@
 
     // --- wormhole: the clock (stops once you're through the exit)
     if (gameMode === 'wormhole'){
-      whVisuals(camT); updateWormholeGates(rawDt, camT);
+      whVisuals(camT); updateWormholeGates(rawDt, camT); updateWormholeFills(rawDt);
       if (flying && !wh.done){ waveTime = Math.max(0, waveTime - dt); if (waveTime <= 0) endMission('OUT OF TIME'); }
     }
 
@@ -3375,7 +3473,7 @@
       else if (shield <= 0) { alert = 'SHIELDS DOWN'; cls = 'steady'; }
       else if (wh.done) { alert = 'WORMHOLE CLEARED'; cls = 'steady info'; }
       else if (waveTime < 10) { alert = 'TIME CRITICAL'; cls = 'urgent'; }
-      else if (WH_EXIT - wh.u < 450) { alert = 'EXIT AHEAD'; cls = 'steady info'; }
+      else if (WH_EXIT - wh.u < 600) { alert = 'EXIT AHEAD'; cls = 'steady info'; }
       else if (threats.ahead < 90) alert = 'DEBRIS AHEAD';
       else if (shield / SHIELD_MAX <= 1/3) { alert = 'SHIELDS CRITICAL'; }
     }

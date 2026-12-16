@@ -276,6 +276,13 @@
   2,780, 3,520, 4,300 and just before the exit (that one ice), scaled 0.8, facing down the tube. Each draws on as it comes into view
   (620 out), turns like the trial gate and flashes ice and swells out as you pass. No scoring, no pass check. The gate build is now one
   function (makeGateVisual) shared by the trial and the wormhole.
+- Faster + panel fills (2026-12-16, Orlando: "speed up the default state" / "randomly fill the polygons… subtle… where you shoot"):
+  cruise 78 (VELOCITY ≈94), boost 135, brake 40; the tube is now 6,400 long (62 path points) so cruise still falls short
+  (needs ~86 average). Squadrons, plugs, gates and the small-saucer threshold scale with it (WH_K = 6400/4700); rock spacing ×1.2.
+  Cells between the rings (every 8) and the 16 lines along light softly and fade (additive, fogged, pool of 240):
+  sparkle (single cells 30–500 ahead, 16/s), runners (10–19 cells lighting in sequence at ~190/s, stepping a sector round now
+  and then — they lead you down the tube), bursts on kills (ripple on the wall nearest: ice for rocks, red for saucers) and a small
+  amber one on a wall scrape.
 - Reticle hidden in the tube (Orlando: the round dial fights the tube's rings); lock brackets still show.
 - Radar = a scope looking down the tube: ring = wall (amber when close), rocks in the next 240 by where they sit across the
   tube (near = bigger/brighter, red = on your line), saucers as diamonds, you as the chevron. Tapes = your offset across the tube.
