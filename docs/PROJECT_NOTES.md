@@ -272,6 +272,10 @@
 - Saucer squadrons at 900 (2 ships), 2,400 (3) and 3,900 (3), replacing the rock rings (Orlando 2026-12-14: rings felt weird).
   They arrive spread round the tube, ride 55–95 ahead, take turns firing, stay ~20 s; HOSTILE SQUADRON alert. The stretch round
   each is clear of rocks. Strays in between from ~24 s, every 20–28 s; small ones after 3,000. Pool is 4 saucers (other modes still cap at 2).
+- Gates as scenery (Orlando 2026-12-16: "purely aesthetics"): 7 of the new time-trial gates inside the tube at 480, 1,250, 2,000,
+  2,780, 3,520, 4,300 and just before the exit (that one ice), scaled 0.8, facing down the tube. Each draws on as it comes into view
+  (620 out), turns like the trial gate and flashes ice and swells out as you pass. No scoring, no pass check. The gate build is now one
+  function (makeGateVisual) shared by the trial and the wormhole.
 - Reticle hidden in the tube (Orlando: the round dial fights the tube's rings); lock brackets still show.
 - Radar = a scope looking down the tube: ring = wall (amber when close), rocks in the next 240 by where they sit across the
   tube (near = bigger/brighter, red = on your line), saucers as diamonds, you as the chevron. Tapes = your offset across the tube.

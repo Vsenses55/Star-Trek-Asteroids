@@ -1667,12 +1667,8 @@
   }
 
   const gateLineGeos = gatePolys.map(p => ribbonGeo(asPolys([p]), GATE_LINE_W)), gateGlowGeos = gatePolys.map(p => glowGeo(asPolys([p]), GATE_GLOW_W));
-  const gates = [];
-  for (let i=0;i<GATE_MAX;i++){
-    const u = COURSE_L * (i+1) / GATE_MAX;
-    const aim = new THREE.Vector3(), n = new THREE.Vector3(), pos = new THREE.Vector3();
-    courseFrame(u, aim, n, _cRight, _cUp);
-    pos.copy(aim).addScaledVector(_cUp, GATE_LIFT); // lifted off the racing line; 'aim' (on the line) is what steering hints use
+  // one gate's meshes and materials (used by the time trial, and as scenery in the wormhole)
+  function makeGateVisual(parent){
     const add = { transparent:true, blending:THREE.AdditiveBlending, depthWrite:false, fog:false, side:THREE.DoubleSide }; // range fade is done by hand
     const lineMat = new THREE.MeshBasicMaterial(Object.assign({ color:TEAL }, add));
     const glowMat = new THREE.MeshBasicMaterial(Object.assign({ color:TEAL, vertexColors:true, opacity:0.35 }, add));
@@ -1694,10 +1690,19 @@
     sweepM.position.z = 2.5; marksM.position.z = -1.5; ringM.renderOrder = sweepM.renderOrder = marksM.renderOrder = 1;
     core.add(ringM); core.add(marksM); sweep.add(sweepM);
     const grp = new THREE.Group(); grp.add(sweep); grp.add(core); grp.add(spin); grp.add(dial); grp.add(still);
-    grp.position.copy(pos); grp.quaternion.setFromUnitVectors(_zAxis, n);
     grp.visible = false;
-    trialGroup.add(grp);
-    gates.push({ u, pos, aim, n, grp, spin, dial, still, core, sweep, coreMats, strokes, lineMat, glowMat, dimMat, revealT:-1, state:'ahead', fade:0, len:COURSE_L / GATE_N, finish:i === GATE_N-1 });
+    parent.add(grp);
+    return { grp, spin, dial, still, core, sweep, coreMats, strokes, lineMat, glowMat, dimMat, revealT:-1, state:'ahead', fade:0 };
+  }
+  const gates = [];
+  for (let i=0;i<GATE_MAX;i++){
+    const u = COURSE_L * (i+1) / GATE_MAX;
+    const aim = new THREE.Vector3(), n = new THREE.Vector3(), pos = new THREE.Vector3();
+    courseFrame(u, aim, n, _cRight, _cUp);
+    pos.copy(aim).addScaledVector(_cUp, GATE_LIFT); // lifted off the racing line; 'aim' (on the line) is what steering hints use
+    const g = makeGateVisual(trialGroup);
+    g.grp.position.copy(pos); g.grp.quaternion.setFromUnitVectors(_zAxis, n);
+    gates.push(Object.assign(g, { u, pos, aim, n, len:COURSE_L / GATE_N, finish:i === GATE_N-1 }));
   }
   // put the gates on the current course (called when a level's course is built)
   function placeGates(){
@@ -2156,6 +2161,52 @@
   whFrame(WH_EXIT, whPortal.position, _wT, _wR, _wU);
   whPortal.quaternion.setFromRotationMatrix(_wM.makeBasis(_wR, _wT, _wU)); // portal rings lie across the tube
 
+  // gates as scenery (Orlando 2026-12-16: "purely aesthetics"): the time-trial gates, scaled to sit inside the tube,
+  // facing down it. Each draws on as it comes into view, keeps turning, and flashes ice and swells out as you pass
+  // through it. They score nothing and nothing checks whether you went through. Kept clear of squadrons and plugs.
+  const WH_GATE_U = [480, 1250, 2000, 2780, 3520, 4300, WH_EXIT - 60], WH_GATE_S = 0.8, WH_GATE_SHOW = 620;
+  const whGates = WH_GATE_U.map((u, i) => {
+    const g = makeGateVisual(whGroup);
+    whFrame(u, g.grp.position, _wT, _wR, _wU);
+    g.grp.quaternion.setFromRotationMatrix(_wM.makeBasis(_wR.clone().negate(), _wU, _wT)); // +z down the tube, as in the trial: scope wedges behind, ticks in front
+    g.grp.scale.setScalar(WH_GATE_S);
+    return Object.assign(g, { u, pos:g.grp.position, finish:i === WH_GATE_U.length - 1 });
+  });
+  function resetWormholeGates(){ for (const g of whGates){ g.state = 'ahead'; g.revealT = -1; g.fade = 0; g.grp.visible = false; g.grp.scale.setScalar(WH_GATE_S); } }
+  function updateWormholeGates(rawDt, t){
+    for (const g of whGates){
+      const d = g.u - wh.u;
+      if (g.state === 'ahead' && d < 0){ g.state = 'passed'; g.fade = 0.6; }
+      if (g.state === 'passed'){
+        // ice flash, swelling out behind you
+        if (g.fade <= 0){ g.grp.visible = false; continue; }
+        g.fade -= rawDt;
+        const k = Math.max(0, g.fade / 0.6);
+        drawGate(g, 99); poseGate(g, 1, g.spin.rotation.z - GATE_SPIN * rawDt, g.dial.rotation.z + DIAL_SPIN * rawDt);
+        g.lineMat.color.copy(ICE); g.glowMat.color.copy(ICE); g.dimMat.color.copy(ICE);
+        g.lineMat.opacity = k; g.glowMat.opacity = 0.6*k; g.dimMat.opacity = k;
+        setCore(g, ICE, k, 1 - k);
+        g.grp.scale.setScalar(WH_GATE_S * (1 + (1-k)*0.4));
+        continue;
+      }
+      if (d > WH_GATE_SHOW){ g.grp.visible = false; continue; }
+      if (g.revealT < 0) g.revealT = reduceMotion ? GATE_REVEAL + 1 : 0;
+      g.grp.visible = true;
+      g.revealT += rawDt;
+      const rt = g.revealT, k = 1 - Math.pow(1 - clamp(rt / GATE_REVEAL, 0, 1), 3);
+      drawGate(g, rt);
+      poseGate(g, 1.22 - 0.22*k, (1 - k) * 0.45 - (reduceMotion ? 0 : GATE_SPIN * rt), -(1 - k) * 0.3 + (reduceMotion ? 0 : DIAL_SPIN * rt));
+      const gd = ship.pos.distanceTo(g.pos), far = clamp(1.25 - gd / 520, 0.12, 1);
+      gateWidth(g, gd / WH_GATE_S); // widths are in the gate's own (unscaled) units
+      const c = g.finish ? ICE : TEAL, pulse = 0.75 + 0.25*Math.sin(t*6), flash = Math.max(0, 1 - Math.abs(rt - GATE_REVEAL) / 0.3);
+      const fadeIn = clamp((WH_GATE_SHOW - d) / 120, 0, 1); // no pop when it comes into range
+      g.lineMat.color.copy(c); g.glowMat.color.copy(c); g.dimMat.color.copy(c);
+      g.lineMat.opacity = g.dimMat.opacity = (0.5 + 0.5*k) * fadeIn;
+      g.glowMat.opacity = (0.35*pulse + 0.45*flash) * fadeIn;
+      setCore(g, c, (0.8 + 0.2*pulse) * (0.55 + 0.45*far) * fadeIn, flash);
+    }
+  }
+
   const wh = { u:0, spd:WH_CRUISE, ox:0, oy:0, vx:0, vy:0, wall:0, scrapeNote:0, done:false, up:new THREE.Vector3(0,1,0) };
   function placeWormholeRocks(){
     const rng = mulberry32(6006); // same layout every run
@@ -2209,7 +2260,7 @@
     Object.assign(wh, { u:0, spd:WH_CRUISE, ox:0, oy:0, vx:0, vy:0, wall:0, scrapeNote:0, done:false, squad:0, squadNote:0 }); whAdvKey = ''; whAdvT = 0;
     waveTime = WAVE_TIME; waveBreak = 0;
     whFrame(0, ship.pos, fwd, right, wh.up);
-    placeWormholeRocks();
+    placeWormholeRocks(); resetWormholeGates();
   }
   // rocks live in tube coordinates; their world velocity is worked out so the collision-course check still works
   function whMoveRock(k, dt){
@@ -3193,7 +3244,7 @@
 
     // --- wormhole: the clock (stops once you're through the exit)
     if (gameMode === 'wormhole'){
-      whVisuals(camT);
+      whVisuals(camT); updateWormholeGates(rawDt, camT);
       if (flying && !wh.done){ waveTime = Math.max(0, waveTime - dt); if (waveTime <= 0) endMission('OUT OF TIME'); }
     }
 
