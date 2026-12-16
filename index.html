@@ -2182,6 +2182,65 @@
   ].map(([list, layer, delay, dur]) => ({ geo:ribbonGeo(asPolys(list), GATE_LINE_W), layer, delay, dur }));
   const DIAL_SPIN = 0.22; // rad/s, the opposite way to the brackets
 
+  // --- gate core (2026-12-16, Orlando's updated HUD_Circles.svg + radar-scope reference: "less flat, not a plain
+  //     drawing"): drawn by a shader on three planes inside each gate, in the SVG's own units (main circle r63 = 63 here):
+  //       ring  (z 0)    — the thick ice main ring (st4, 2.3px) with a soft inner glow and haze, the r67 hairline (st1),
+  //                        and the bright highlight arc 34°–58° (st0) that rides the ring as the brackets turn
+  //       sweep (z +2.5, behind) — the two translucent scope wedges (st6, 34–58° and 139–163°) brightening toward the
+  //                        rim, and the dim teal radial lines (st5) running through the centre and out past the ring
+  //       marks (z −1.5, in front) — the 12 paired tick marks on the r29 inner circle (st7)
+  //     The layers sit at different depths, so they slide against each other as you fly in. Widths never go under ~1px.
+  const GK = GATE_R / 72.6; // world units per SVG unit (the outer arcs at r72.6 sit on GATE_R)
+  const coreGeo = new THREE.PlaneGeometry(2*92*GK, 2*92*GK);
+  const CORE_VS = 'varying vec2 vP; void main(){ vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
+  const CORE_FS = `
+    uniform vec3 uC; uniform float uOp, uRev, uFlash, uLayer, uHi, uK;
+    varying vec2 vP;
+    const float PI = 3.14159265;
+    float ln(float d, float hw, float aa){ float w = max(hw, aa*0.75); return (1.0 - smoothstep(w, w + aa, abs(d))) * min(1.0, hw / w + 0.25); }
+    float angDeg(vec2 q){ float a = degrees(atan(q.y, q.x)); return a < 0.0 ? a + 360.0 : a; }
+    float inArc(float a, float a0, float a1, float soft){ return smoothstep(a0 - soft, a0 + soft, a) * (1.0 - smoothstep(a1 - soft, a1 + soft, a)); }
+    void main(){
+      vec2 q = vP / uK; float r = length(q), aa = fwidth(r), a = angDeg(q);
+      vec3 ice = vec3(0.89, 1.0, 1.0), col = vec3(0.0); float al = 0.0;
+      if (uLayer < 0.5){
+        // ring draws on clockwise from the top
+        float from = mod(90.0 - a + 360.0, 360.0), rev = 1.0 - smoothstep(uRev*372.0 - 12.0, uRev*372.0, from);
+        float ring = ln(r - 63.0, 1.15, aa);
+        float glowIn = r < 63.0 ? exp(-(63.0 - r)/6.5)*0.5 + exp(-(63.0 - r)/24.0)*0.1 : 0.0;
+        float glowOut = r >= 63.0 ? exp(-(r - 63.0)/3.2)*0.35 : 0.0;
+        float hair = ln(r - 67.0, 0.2, aa)*0.55;
+        float ha = mod(a - uHi + 720.0, 360.0);
+        float hi = ln(r - 63.0, 2.4, aa) * inArc(ha, 34.0, 58.0, 0.8);
+        col = mix(uC, ice, 0.75)*ring*rev + uC*(glowIn + glowOut)*rev + uC*hair*rev + mix(uC, ice, 0.5)*hi*1.2*rev + uC*uFlash*exp(-abs(r-63.0)/9.0)*0.6;
+      } else if (uLayer < 1.5){
+        float w1 = inArc(a, 34.5, 58.1, 0.4), w2 = inArc(a, 139.1, 162.8, 0.4);
+        float wedge = (w1 + w2) * step(r, 63.0) * (0.02 + 0.13*pow(r/63.0, 2.2));
+        float edges = 0.0;
+        for (int i = 0; i < 2; i++){
+          float th = radians(i == 0 ? 34.2 : 58.5); vec2 d = vec2(cos(th), sin(th));
+          float off = abs(dot(q, vec2(-d.y, d.x))), along = abs(dot(q, d));
+          edges += ln(off, 0.35, aa) * (along < 63.0 ? 0.28 : 0.28*exp(-(along - 63.0)/14.0));
+        }
+        col = uC*(wedge*uRev + edges*uRev);
+      } else {
+        float m = 0.0;
+        for (int i = 0; i < 12; i++){
+          float th = radians(16.4 + 30.0*float(i)); vec2 d = vec2(cos(th), sin(th)), t = vec2(-d.y, d.x);
+          vec2 rel = q - d*29.0;
+          for (int j = -1; j <= 1; j += 2){ vec2 c = rel - t*(0.6*float(j)); m += 1.0 - smoothstep(0.32, 0.32 + aa*1.2, length(c)); }
+        }
+        col = mix(uC, ice, 0.6)*m*0.9*uRev;
+      }
+      gl_FragColor = vec4(col*uOp, 1.0);
+    }`;
+  function coreMat(layer){
+    return new THREE.ShaderMaterial({ vertexShader:CORE_VS, fragmentShader:CORE_FS, extensions:{ derivatives:true },
+      uniforms:{ uC:{ value:new THREE.Color(0x0bd5ed) }, uOp:{ value:1 }, uRev:{ value:0 }, uFlash:{ value:0 }, uLayer:{ value:layer }, uHi:{ value:0 }, uK:{ value:GK } },
+      transparent:true, blending:THREE.AdditiveBlending, depthWrite:false, fog:false, side:THREE.DoubleSide });
+  }
+  function setCore(g, c, op, flash){ for (const m of g.coreMats){ m.uniforms.uC.value.copy(c); m.uniforms.uOp.value = op; m.uniforms.uFlash.value = flash || 0; } }
+
   const gateLineGeos = gatePolys.map(p => ribbonGeo(asPolys([p]), GATE_LINE_W)), gateGlowGeos = gatePolys.map(p => glowGeo(asPolys([p]), GATE_GLOW_W));
   const gates = [];
   for (let i=0;i<GATE_MAX;i++){
@@ -2205,11 +2264,15 @@
       (d.layer === 'dial' ? dial : still).add(line);
       strokes.push({ line, glow:null, delay:d.delay, dur:d.dur });
     }
-    const grp = new THREE.Group(); grp.add(spin); grp.add(dial); grp.add(still);
+    const core = new THREE.Group(), sweep = new THREE.Group(), coreMats = [coreMat(0), coreMat(1), coreMat(2)];
+    const ringM = new THREE.Mesh(coreGeo, coreMats[0]), sweepM = new THREE.Mesh(coreGeo, coreMats[1]), marksM = new THREE.Mesh(coreGeo, coreMats[2]);
+    sweepM.position.z = 2.5; marksM.position.z = -1.5; ringM.renderOrder = sweepM.renderOrder = marksM.renderOrder = 1;
+    core.add(ringM); core.add(marksM); sweep.add(sweepM);
+    const grp = new THREE.Group(); grp.add(sweep); grp.add(core); grp.add(spin); grp.add(dial); grp.add(still);
     grp.position.copy(pos); grp.quaternion.setFromUnitVectors(_zAxis, n);
     grp.visible = false;
     trialGroup.add(grp);
-    gates.push({ u, pos, aim, n, grp, spin, dial, still, strokes, lineMat, glowMat, dimMat, revealT:-1, state:'ahead', fade:0, len:COURSE_L / GATE_N, finish:i === GATE_N-1 });
+    gates.push({ u, pos, aim, n, grp, spin, dial, still, core, sweep, coreMats, strokes, lineMat, glowMat, dimMat, revealT:-1, state:'ahead', fade:0, len:COURSE_L / GATE_N, finish:i === GATE_N-1 });
   }
   // put the gates on the current course (called when a level's course is built)
   function placeGates(){
@@ -2223,6 +2286,9 @@
   }
   // draw-on: each stroke grows along its own path (top sweeps one way, bottom the other, brackets follow, then the detail)
   function drawGate(g, t){
+    g.coreMats[0].uniforms.uRev.value = clamp((t - 0.02) / 0.5, 0, 1);
+    g.coreMats[1].uniforms.uRev.value = clamp((t - 0.3) / 0.45, 0, 1);
+    g.coreMats[2].uniforms.uRev.value = clamp((t - 0.42) / 0.3, 0, 1);
     for (const s of g.strokes){
       const k = clamp((t - s.delay) / s.dur, 0, 1), e = 1 - Math.pow(1 - k, 2);
       const lu = s.line.geometry.userData;
@@ -2232,8 +2298,10 @@
   }
   // the three layers: brackets turn one way, the dial the other, ladders + pip stay level; all settle in together
   function poseGate(g, scale, rot, dialRot){
-    for (const l of [g.spin, g.dial, g.still]) l.scale.setScalar(scale);
+    for (const l of [g.spin, g.dial, g.still, g.core, g.sweep]) l.scale.setScalar(scale);
     g.spin.rotation.z = rot; g.dial.rotation.z = dialRot;
+    g.sweep.rotation.z = dialRot * 0.6;                       // the scope wedges sweep slowly with the dial
+    g.coreMats[0].uniforms.uHi.value = rot * 180 / Math.PI;   // the highlight arc rides round with the brackets
   }
   function sfxGateReveal(){
     const ac = audio(); if (!ac) return;
@@ -2457,6 +2525,7 @@
         drawGate(g, 99); poseGate(g, 1, g.spin.rotation.z - GATE_SPIN * rawDt, g.dial.rotation.z + DIAL_SPIN * rawDt);
         g.lineMat.color.copy(c); g.glowMat.color.copy(c); g.dimMat.color.copy(c);
         g.lineMat.opacity = k; g.glowMat.opacity = 0.6*k; g.dimMat.opacity = k;
+        setCore(g, c, k, g.state === 'passed' ? 1 - k : 0);
         g.grp.scale.setScalar(1 + (1-k)*(g.state === 'missed' ? 0.1 : 0.4));
         continue;
       }
@@ -2479,6 +2548,7 @@
       g.lineMat.opacity = 0.5 + 0.5*k; // full strength: the stroke is so fine it needs it at any range
       g.dimMat.opacity = 0.5 + 0.5*k;
       g.glowMat.opacity = 0.35*pulse + 0.45*flash;
+      setCore(g, c, (0.8 + 0.2*pulse) * (0.55 + 0.45*far), flash);
     }
   }
 
