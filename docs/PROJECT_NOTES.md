@@ -283,6 +283,10 @@
   sparkle (single cells 30–500 ahead, 16/s), runners (10–19 cells lighting in sequence at ~190/s, stepping a sector round now
   and then — they lead you down the tube), bursts on kills (ripple on the wall nearest: ice for rocks, red for saucers) and a small
   amber one on a wall scrape.
+- Panel fills "pop" pass (2026-12-16, Orlando: faint teal felt underwhelming; try the gates' white): lit cells now flare white
+  hairline borders; the fill is a glass panel (bright edges, clear centre); colour runs white-hot → ice → teal as a cell fades.
+  Runners: each cell flashes hot as it lights, so the head is white and the tail cools to teal. Kills: the ripple is white-hot at the
+  centre and cools outward, plus a soft glow sprite on the wall (ice / red). Sparkles stay quiet (low heat, half-strength edges).
 - Reticle hidden in the tube (Orlando: the round dial fights the tube's rings); lock brackets still show.
 - Radar = a scope looking down the tube: ring = wall (amber when close), rocks in the next 240 by where they sit across the
   tube (near = bigger/brighter, red = on your line), saucers as diamonds, you as the chevron. Tapes = your offset across the tube.

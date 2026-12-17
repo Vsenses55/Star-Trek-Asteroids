@@ -2784,74 +2784,110 @@
   //   • bursts: a kill lights a ripple of cells on the wall nearest it (ice for rocks, red for saucers); a wall
   //     scrape leaves a small amber one
   //   A fixed pool of cells, additive and fogged, rewritten in place; an unused cell is black (invisible).
-  const WH_CELL = 8, WH_SECT = 16, FILL_N = 240, FILL_V = 12; // 2 quads per cell (split at the mid angle, to follow the round)
+  // 2026-12-16 "make it pop" pass (Orlando: the faint teal felt underwhelming): borrowed from the gates —
+  //   • each lit cell's four borders flare as white hairlines (the fill alone read as haze)
+  //   • the fill is a glass panel: bright at its edges, clear in the middle (fan from a dim centre point)
+  //   • colour runs white-hot → ice → teal as a cell fades (heat), like a gate flashing as you pass
+  //   • runners have a white-hot head and a cooler teal tail; kills flash white at the centre of the ripple,
+  //     with a soft glow sprite on the wall
+  const WH_CELL = 8, WH_SECT = 16, FILL_N = 240, FILL_V = 18, EDGE_V = 12;
   const fillPos = new Float32Array(FILL_N * FILL_V * 3), fillCol = new Float32Array(FILL_N * FILL_V * 3);
-  const fillGeo = new THREE.BufferGeometry();
+  const edgePos = new Float32Array(FILL_N * EDGE_V * 3), edgeCol = new Float32Array(FILL_N * EDGE_V * 3);
+  const fillGeo = new THREE.BufferGeometry(), edgeGeo = new THREE.BufferGeometry();
   fillGeo.setAttribute('position', new THREE.BufferAttribute(fillPos, 3)); fillGeo.setAttribute('color', new THREE.BufferAttribute(fillCol, 3));
-  const fillMesh = new THREE.Mesh(fillGeo, new THREE.MeshBasicMaterial({ vertexColors:true, transparent:true, blending:THREE.AdditiveBlending,
-    depthWrite:false, side:THREE.DoubleSide }));
-  fillMesh.frustumCulled = false; whGroup.add(fillMesh);
-  const fills = Array.from({ length:FILL_N }, () => ({ on:false, key:-1, t:0, delay:0, life:1, peak:0, col:new THREE.Color() }));
-  const _fc = [0,1,2,3,4,5].map(() => new THREE.Vector3()), _fr = new THREE.Vector3(), _fu = new THREE.Vector3(), _fb = new THREE.Vector3();
+  edgeGeo.setAttribute('position', new THREE.BufferAttribute(edgePos, 3)); edgeGeo.setAttribute('color', new THREE.BufferAttribute(edgeCol, 3));
+  const fillAdd = { vertexColors:true, transparent:true, blending:THREE.AdditiveBlending, depthWrite:false };
+  const fillMesh = new THREE.Mesh(fillGeo, new THREE.MeshBasicMaterial(Object.assign({ side:THREE.DoubleSide }, fillAdd)));
+  const edgeMesh = new THREE.LineSegments(edgeGeo, new THREE.LineBasicMaterial(fillAdd));
+  fillMesh.frustumCulled = edgeMesh.frustumCulled = false; whGroup.add(fillMesh); whGroup.add(edgeMesh);
+  const fills = Array.from({ length:FILL_N }, () => ({ on:false, key:-1, t:0, delay:0, life:1, peak:0, heat:0.6, edge:1, col:new THREE.Color() }));
+  const _fc = [0,1,2,3,4,5,6].map(() => new THREE.Vector3()), _fr = new THREE.Vector3(), _fu = new THREE.Vector3(), _fb = new THREE.Vector3();
+  // border loop: near arc (0,1,2), far arc back (5,4,3); 6 = the cell's centre
+  const LOOP = [0, 1, 2, 5, 4, 3];
   function writeCell(slot, ring, sect){
     const u0 = ring*WH_CELL, a0 = (sect + 0.5) / WH_SECT * Math.PI*2, da = Math.PI / WH_SECT, rr = WH_R * 0.985;
     for (let e=0;e<2;e++){
       whFrame(u0 + e*WH_CELL, _wP, null, _fr, _fu);
       for (let m=0;m<3;m++){ const a = a0 + m*da; _fc[e*3+m].copy(_wP).addScaledVector(_fr, Math.cos(a)*rr).addScaledVector(_fu, Math.sin(a)*rr); }
     }
-    // quads (0,1,4,3) and (1,2,5,4), two triangles each
-    const order = [0,1,4, 0,4,3, 1,2,5, 1,5,4];
-    let j = slot * FILL_V * 3;
-    for (const o of order){ const v = _fc[o]; fillPos[j++] = v.x; fillPos[j++] = v.y; fillPos[j++] = v.z; }
+    _fc[6].copy(_fc[1]).add(_fc[4]).multiplyScalar(0.5);
+    let j = slot * FILL_V * 3, k = slot * EDGE_V * 3;
+    const put = (arr, v, i) => { arr[i] = v.x; arr[i+1] = v.y; arr[i+2] = v.z; };
+    for (let e=0;e<6;e++){
+      const a = _fc[LOOP[e]], b = _fc[LOOP[(e+1) % 6]];
+      put(fillPos, _fc[6], j); put(fillPos, a, j+3); put(fillPos, b, j+6); j += 9;   // fan triangle: centre, edge, edge
+      put(edgePos, a, k); put(edgePos, b, k+3); k += 6;                              // border hairline
+    }
   }
-  function whFill(ring, sect, peak, life, delay, col){
+  function whFill(ring, sect, peak, life, delay, col, heat, edge){
     if (ring < 0 || ring*WH_CELL > WH_EXIT + 140) return;
     sect = ((sect % WH_SECT) + WH_SECT) % WH_SECT;
+    heat = heat == null ? 0.6 : heat; edge = edge == null ? 1 : edge;
     const key = ring * WH_SECT + sect;
     let f = fills.find(x => x.on && x.key === key);
-    if (f){ if (f.delay <= 0 && peak > f.peak * envFill(f)){ f.t = 0; f.peak = peak; f.life = life; f.col.copy(col); } return; } // already lit: brighten it again
+    if (f){ if (f.delay <= 0 && peak > f.peak * envFill(f)) Object.assign(f, { t:0, peak, life, heat:Math.max(heat, f.heat), edge:Math.max(edge, f.edge) }), f.col.copy(col); return; }
     f = fills.find(x => !x.on);
     if (!f){ f = fills.reduce((a, b) => (b.t / b.life > a.t / a.life ? b : a)); } // all busy: take the one furthest through its fade
     const slot = fills.indexOf(f);
-    Object.assign(f, { on:true, key, t:0, delay, life, peak }); f.col.copy(col);
+    Object.assign(f, { on:true, key, t:0, delay, life, peak, heat, edge }); f.col.copy(col);
     writeCell(slot, ring, sect);
-    fillGeo.attributes.position.needsUpdate = true;
+    fillGeo.attributes.position.needsUpdate = edgeGeo.attributes.position.needsUpdate = true;
   }
   // quick rise, long soft fade
-  function envFill(f){ const x = f.t / f.life; return x < 0.15 ? x / 0.15 : Math.pow(1 - (x - 0.15) / 0.85, 1.6); }
+  function envFill(f){ const x = f.t / f.life; return x < 0.12 ? x / 0.12 : Math.pow(1 - (x - 0.12) / 0.88, 1.6); }
+  const _W = new THREE.Color(1, 1, 1), _hot = new THREE.Color();
+  // white-hot at the start of its life (scaled by how hot it started), through ice, settling to its own colour
+  function heatCol(f, out){
+    const h = f.heat * (1 - Math.min(1, f.t / (f.life * 0.7)));
+    if (h > 0.55) return out.copy(ICE).lerp(_W, (h - 0.55) / 0.45);
+    return out.copy(f.col).lerp(ICE, h / 0.55);
+  }
   const ringOf = u => Math.floor(u / WH_CELL), sectOf = a => Math.floor(a / (Math.PI*2) * WH_SECT - 0.5);
-  // a ripple of cells on the wall nearest a world point
+  // soft glow sprites for kill flashes
+  const burstTex = glowTexture('rgba(255,255,255,1)', 'rgba(209,250,255,0.35)');
+  const bursts = [0,1,2,3].map(() => {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map:burstTex, transparent:true, blending:THREE.AdditiveBlending, depthWrite:false }));
+    sp.visible = false; whGroup.add(sp); return { sp, t:1, big:false };
+  });
+  // a ripple of cells on the wall nearest a world point: white-hot at the centre, cooling outward
   function whBurst(pos, col, big){
     if (gameMode !== 'wormhole') return;
     const u = wh.u + _fb.subVectors(pos, ship.pos).dot(fwd);
     whFrame(u, _wP, null, _fr, _fu); _fb.subVectors(pos, _wP);
     const a = Math.atan2(_fb.dot(_fu), _fb.dot(_fr)), r0 = ringOf(u), s0 = sectOf(a < 0 ? a + Math.PI*2 : a);
-    const R = big ? 3.6 : 2.6;
+    const R = big ? 3.6 : 2.6, amber = col === AMBER;
     for (let di = -4; di <= 4; di++) for (let dj = -3; dj <= 3; dj++){
       const d = Math.hypot(di, dj*1.3); if (d > R) continue;
-      whFill(r0 + di, s0 + dj, (big ? 1.0 : 0.8) * (1 - d / (R + 0.8)), 0.8 + 0.25*Math.random(), d * 0.06, col);
+      const k = 1 - d / (R + 0.8);
+      whFill(r0 + di, s0 + dj, (big ? 1.0 : 0.8) * k, 0.8 + 0.3*Math.random(), d * 0.06, col, amber ? 0.4 : 0.35 + 0.65*k, 1.6);
     }
+    if (amber) return;
+    // the flash on the wall itself
+    const b = bursts.reduce((x, y) => (y.t > x.t ? y : x));
+    b.t = 0; b.big = big; b.sp.visible = true; b.sp.material.color.copy(col === RED ? RED : ICE);
+    b.sp.position.copy(_wP).addScaledVector(_fr, Math.cos(a)*WH_R*0.95).addScaledVector(_fu, Math.sin(a)*WH_R*0.95);
   }
   let fillSpark = 0, fillRunT = 1.5;
   const _fcol = new THREE.Color();
   function updateWormholeFills(rawDt){
     if (!wh.done && mission === 'flying'){
-      // sparkle
+      // sparkle: quiet, a little warmth on the edges
       fillSpark += rawDt * 16;
       while (fillSpark >= 1){
         fillSpark--;
         const ring = ringOf(wh.u + 30 + Math.random()*470);
         _fcol.copy(TEAL).lerp(ICE, Math.random()*0.35);
-        whFill(ring, Math.floor(Math.random()*WH_SECT), 0.09 + Math.random()*0.13, 0.9 + Math.random()*1.1, 0, _fcol);
+        whFill(ring, Math.floor(Math.random()*WH_SECT), 0.08 + Math.random()*0.12, 0.9 + Math.random()*1.1, 0, _fcol, 0.15 + Math.random()*0.35, 0.55);
       }
-      // runners
+      // runners: white-hot head, cooling teal tail
       fillRunT -= rawDt;
       if (fillRunT <= 0){
         fillRunT = 0.9 + Math.random()*1.3;
         let ring = ringOf(wh.u + 50 + Math.random()*90), sect = Math.floor(Math.random()*WH_SECT);
         const n = 10 + Math.floor(Math.random()*10), turn = Math.random() < 0.5 ? -1 : 1, step = 2 + Math.floor(Math.random()*3);
         for (let k=0;k<n;k++){
-          whFill(ring + k, sect, 0.32 * (1 - k/(n+4)), 0.8, k * 0.042, TEAL); // 8 per 0.042 s ≈ 190/s: outruns you even at full boost
+          // each cell is the head when it lights, so it flashes hot and cools as the next one takes over
+          whFill(ring + k, sect, 0.42 * (1 - k/(n+6)), 0.7, k * 0.042, TEAL, 0.95, 1.3); // 8 per 0.042 s ≈ 190/s: outruns you even at full boost
           if (k % step === step - 1) sect += turn; // spiral a step round now and then
         }
       }
@@ -2861,13 +2897,32 @@
       if (f.delay > 0) f.delay -= rawDt; else f.t += rawDt;
       let b = 0;
       if (f.t >= f.life){ f.on = false; f.key = -1; }
-      else if (f.delay <= 0) b = f.peak * envFill(f);
-      const r = f.col.r*b, g = f.col.g*b, bl = f.col.b*b;
-      for (let v=0, j=i*FILL_V*3; v<FILL_V; v++){ fillCol[j++] = r; fillCol[j++] = g; fillCol[j++] = bl; }
+      else if (f.delay <= 0){ b = f.peak * envFill(f); heatCol(f, _hot); }
+      // glass panel: edge vertices bright, the centre point dim
+      const er = _hot.r*b, eg = _hot.g*b, eb = _hot.b*b, c = 0.1;
+      for (let v=0, j=i*FILL_V*3; v<FILL_V; v++){
+        const m = v % 3 === 0 ? c : 0.55; // vertex 0 of each fan triangle is the centre
+        fillCol[j++] = er*m; fillCol[j++] = eg*m; fillCol[j++] = eb*m;
+      }
+      const ek = Math.min(1, b * f.edge * 2.2);
+      for (let v=0, j=i*EDGE_V*3; v<EDGE_V; v++){ edgeCol[j++] = _hot.r*ek; edgeCol[j++] = _hot.g*ek; edgeCol[j++] = _hot.b*ek; }
     }
-    fillGeo.attributes.color.needsUpdate = true;
+    fillGeo.attributes.color.needsUpdate = edgeGeo.attributes.color.needsUpdate = true;
+    for (const bu of bursts){
+      if (!bu.sp.visible) continue;
+      bu.t += rawDt / 0.45;
+      if (bu.t >= 1){ bu.sp.visible = false; continue; }
+      const k = 1 - bu.t;
+      bu.sp.material.opacity = k * k * (bu.big ? 1 : 0.8);
+      bu.sp.scale.setScalar((bu.big ? 26 : 18) * (0.6 + 0.6*bu.t));
+    }
   }
-  function resetWormholeFills(){ for (const f of fills){ f.on = false; f.key = -1; } fillCol.fill(0); fillGeo.attributes.color.needsUpdate = true; fillSpark = 0; fillRunT = 1.2; }
+  function resetWormholeFills(){
+    for (const f of fills){ f.on = false; f.key = -1; }
+    fillCol.fill(0); edgeCol.fill(0); fillGeo.attributes.color.needsUpdate = edgeGeo.attributes.color.needsUpdate = true;
+    for (const bu of bursts){ bu.sp.visible = false; bu.t = 1; }
+    fillSpark = 0; fillRunT = 1.2;
+  }
 
   // light pulses that race down the tube ahead of you, and the exit portal (a beacon: no fog, so it shows from far off)
   const ringGeo = (() => { const p = []; circlePts(p, 1, 0, 64); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); return g; })();
