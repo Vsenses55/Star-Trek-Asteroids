@@ -351,19 +351,15 @@
   .mcard .stars{ display:flex; align-items:center; gap:10px; }
   .mcard .state{ font-family:var(--f-num); font-weight:800; font-size:11px; letter-spacing:.16em; color:var(--cyan); line-height:1; text-box:trim-both cap alphabetic; }
   /* selected (2026-12-18, Orlando): no stroke — the CTA's treatment instead, running the other way: a glint travels
-     round the card edge anticlockwise, a light sweep crosses the face right → left, plus the breathing glow */
+     round the card edge anticlockwise, plus the breathing glow */
   .mcard.sel{ box-shadow:0 0 26px rgba(11,213,237,.45), inset 0 4px 0 rgba(127,240,252,.9), inset 0 0 26px 7px rgba(0,130,145,.6);
-    background:linear-gradient(100deg, transparent 0%, transparent 42%, rgba(209,250,255,.12) 50%, transparent 58%, transparent 100%) no-repeat,
-               linear-gradient(rgba(36,63,66,.2), rgba(36,63,66,.2)), rgba(0,8,13,.9);
-    background-size:220% 100%, auto; background-position:-60% 0, 0 0;
-    animation:cardPulse 2.6s ease-in-out infinite, cardSweep 4.8s ease-in-out infinite 1.2s; }
+    animation:cardPulse 2.6s ease-in-out infinite; } /* light sweep across the face removed (Orlando 2026-12-18) */
   .mcard.sel::after{ content:""; position:absolute; inset:0; border-radius:inherit; padding:1.5px; z-index:3; pointer-events:none;
     background:conic-gradient(from var(--glint), rgba(255,255,255,0) 0deg, rgba(209,250,255,.95) 22deg, rgba(11,213,237,.6) 34deg, rgba(255,255,255,0) 52deg, rgba(255,255,255,0) 360deg);
     -webkit-mask:linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
     -webkit-mask-composite:xor; mask:linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
     filter:drop-shadow(0 0 3px rgba(11,213,237,.9)); animation:cardGlint 6s linear infinite; }
   @keyframes cardGlint{ from{ --glint:360deg; } to{ --glint:0deg; } }
-  @keyframes cardSweep{ 0%{ background-position:-60% 0, 0 0; } 45%,100%{ background-position:160% 0, 0 0; } }
   .mcard.locked{ cursor:not-allowed; box-shadow:0 0 4px 4px rgba(11,213,237,.06), inset 0 4px 0 rgba(60,230,251,.28), inset 0 0 24px 6px rgba(0,111,124,.25); }
   .mcard.locked > *{ opacity:.4; }
   .mcard.locked:hover{ transform:none; box-shadow:0 0 4px 4px rgba(11,213,237,.06), inset 0 4px 0 rgba(60,230,251,.28), inset 0 0 24px 6px rgba(0,111,124,.25); }
