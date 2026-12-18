@@ -342,7 +342,7 @@
     mask:linear-gradient(90deg, #000 0, transparent 34px, transparent calc(100% - 34px), #000 100%),
          linear-gradient(180deg, #000 0, transparent 34px, transparent calc(100% - 34px), #000 100%); }
   .mcard:hover{ transform:translateY(-3px);
-    box-shadow:0 0 6px 5px rgba(11,213,237,.26), 0 0 24px rgba(11,213,237,.22), inset 0 4px 0 rgba(127,240,252,.85), inset 0 0 26px 7px rgba(0,130,145,.55); }
+    box-shadow:0 0 6px 5px rgba(11,213,237,.26), 0 0 24px rgba(11,213,237,.22), inset 0 4px 0 rgba(200,250,255,.95), inset 0 0 28px 8px rgba(0,140,156,.6); }
   .mcard .num{ font-family:var(--f-num); font-weight:700; font-size:15px; letter-spacing:.18em; color:var(--cyan); background:none; filter:none; -webkit-text-fill-color:currentColor; }
   .mcard .name{ font-family:var(--f-ext); font-weight:var(--ext-w); font-size:25px; line-height:1.05; letter-spacing:-0.03em; color:#fff; min-height:54px; } /* 25px so WORMHOLE fits inside the rounded card */
   .mcard .type{ font-family:var(--f-num); font-weight:500; font-size:12px; letter-spacing:.1em; white-space:nowrap; color:var(--ice); opacity:.7; }
@@ -359,6 +359,11 @@
     -webkit-mask:linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
     -webkit-mask-composite:xor; mask:linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
     filter:drop-shadow(0 0 3px rgba(11,213,237,.9)); animation:cardGlint 6s linear infinite; }
+  /* hover on the selected card (2026-12-18, Orlando: idle vs hover should differ like the CTA): glint speeds up,
+     the lit top strip goes near-white, the inner and outer glow grow; the breathing pulse holds */
+  .mcard.sel:hover{ animation:none;
+    box-shadow:0 0 10px 6px rgba(11,213,237,.35), 0 0 46px rgba(11,213,237,.45), inset 0 4px 0 rgba(225,253,255,1), inset 0 0 32px 10px rgba(0,160,176,.7); }
+  .mcard.sel:hover::after{ animation-duration:1.6s; filter:drop-shadow(0 0 4px rgba(11,213,237,1)) brightness(1.3); }
   @keyframes cardGlint{ from{ --glint:360deg; } to{ --glint:0deg; } }
   .mcard.locked{ cursor:not-allowed; box-shadow:0 0 4px 4px rgba(11,213,237,.06), inset 0 4px 0 rgba(60,230,251,.28), inset 0 0 24px 6px rgba(0,111,124,.25); }
   .mcard.locked > *{ opacity:.4; }
