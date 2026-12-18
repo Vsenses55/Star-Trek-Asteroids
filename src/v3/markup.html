@@ -330,9 +330,9 @@
      outer glow 0 0 6px 6px #0bd5ed26, inner shadows inset 0 10px 0 #3ce6fb99 (lit top edge) + inset 0 0 44px 14px #006f7cb3,
      a 180×11 ice tab at the bottom centre (Figma blends it colour-burn; here 55% opacity, which matches the render), "Soft diagonal lines" shader kept barely-there in the edge band
      (same treatment as the overlay button). No border. Hover / selected pulse / locked kept. */
-  .mcard{ position:relative; flex:0 0 280px; height:250px; border-radius:26px; overflow:hidden;
+  .mcard{ position:relative; flex:0 0 280px; height:250px; border-radius:14px; /* 2026-12-18 Orlando: less rounded (was 26), thinner lit top edge (4px, was 6.5) */ overflow:hidden;
     background:linear-gradient(rgba(36,63,66,.2), rgba(36,63,66,.2)), rgba(0,8,13,.9); /* Figma tint over a dark base so the scene doesn't show through */
-    box-shadow:0 0 4px 4px rgba(11,213,237,.15), inset 0 6.5px 0 rgba(60,230,251,.6), inset 0 0 24px 6px rgba(0,111,124,.5);
+    box-shadow:0 0 4px 4px rgba(11,213,237,.15), inset 0 4px 0 rgba(60,230,251,.6), inset 0 0 24px 6px rgba(0,111,124,.5);
     padding:28px 26px 26px; display:flex; flex-direction:column; gap:14px; cursor:pointer; transition:box-shadow .25s, transform .2s, opacity .25s; }
   .mcard > *{ position:relative; z-index:2; }
   .mcard::before{ content:""; position:absolute; inset:0; border-radius:inherit; z-index:1; pointer-events:none;
@@ -342,7 +342,7 @@
     mask:linear-gradient(90deg, #000 0, transparent 34px, transparent calc(100% - 34px), #000 100%),
          linear-gradient(180deg, #000 0, transparent 34px, transparent calc(100% - 34px), #000 100%); }
   .mcard:hover{ transform:translateY(-3px);
-    box-shadow:0 0 6px 5px rgba(11,213,237,.26), 0 0 24px rgba(11,213,237,.22), inset 0 6.5px 0 rgba(127,240,252,.85), inset 0 0 26px 7px rgba(0,130,145,.55); }
+    box-shadow:0 0 6px 5px rgba(11,213,237,.26), 0 0 24px rgba(11,213,237,.22), inset 0 4px 0 rgba(127,240,252,.85), inset 0 0 26px 7px rgba(0,130,145,.55); }
   .mcard .num{ font-family:var(--f-num); font-weight:700; font-size:15px; letter-spacing:.18em; color:var(--cyan); background:none; filter:none; -webkit-text-fill-color:currentColor; }
   .mcard .name{ font-family:var(--f-ext); font-weight:var(--ext-w); font-size:25px; line-height:1.05; letter-spacing:-0.03em; color:#fff; min-height:54px; } /* 25px so WORMHOLE fits inside the rounded card */
   .mcard .type{ font-family:var(--f-num); font-weight:500; font-size:12px; letter-spacing:.1em; white-space:nowrap; color:var(--ice); opacity:.7; }
@@ -350,14 +350,26 @@
   .mcard .foot{ margin-top:auto; display:flex; align-items:center; justify-content:space-between; min-height:22px; }
   .mcard .stars{ display:flex; align-items:center; gap:10px; }
   .mcard .state{ font-family:var(--f-num); font-weight:800; font-size:11px; letter-spacing:.16em; color:var(--cyan); line-height:1; text-box:trim-both cap alphabetic; }
-  .mcard.sel{ box-shadow:0 0 0 1px rgba(11,213,237,.8), 0 0 26px rgba(11,213,237,.45), inset 0 6.5px 0 rgba(127,240,252,.9), inset 0 0 26px 7px rgba(0,130,145,.6);
-    animation:cardPulse 2.6s ease-in-out infinite; }
-  .mcard.locked{ cursor:not-allowed; box-shadow:0 0 4px 4px rgba(11,213,237,.06), inset 0 6.5px 0 rgba(60,230,251,.28), inset 0 0 24px 6px rgba(0,111,124,.25); }
+  /* selected (2026-12-18, Orlando): no stroke — the CTA's treatment instead, running the other way: a glint travels
+     round the card edge anticlockwise, a light sweep crosses the face right → left, plus the breathing glow */
+  .mcard.sel{ box-shadow:0 0 26px rgba(11,213,237,.45), inset 0 4px 0 rgba(127,240,252,.9), inset 0 0 26px 7px rgba(0,130,145,.6);
+    background:linear-gradient(100deg, transparent 0%, transparent 42%, rgba(209,250,255,.12) 50%, transparent 58%, transparent 100%) no-repeat,
+               linear-gradient(rgba(36,63,66,.2), rgba(36,63,66,.2)), rgba(0,8,13,.9);
+    background-size:220% 100%, auto; background-position:-60% 0, 0 0;
+    animation:cardPulse 2.6s ease-in-out infinite, cardSweep 4.8s ease-in-out infinite 1.2s; }
+  .mcard.sel::after{ content:""; position:absolute; inset:0; border-radius:inherit; padding:1.5px; z-index:3; pointer-events:none;
+    background:conic-gradient(from var(--glint), rgba(255,255,255,0) 0deg, rgba(209,250,255,.95) 22deg, rgba(11,213,237,.6) 34deg, rgba(255,255,255,0) 52deg, rgba(255,255,255,0) 360deg);
+    -webkit-mask:linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite:xor; mask:linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+    filter:drop-shadow(0 0 3px rgba(11,213,237,.9)); animation:cardGlint 6s linear infinite; }
+  @keyframes cardGlint{ from{ --glint:360deg; } to{ --glint:0deg; } }
+  @keyframes cardSweep{ 0%{ background-position:-60% 0, 0 0; } 45%,100%{ background-position:160% 0, 0 0; } }
+  .mcard.locked{ cursor:not-allowed; box-shadow:0 0 4px 4px rgba(11,213,237,.06), inset 0 4px 0 rgba(60,230,251,.28), inset 0 0 24px 6px rgba(0,111,124,.25); }
   .mcard.locked > *{ opacity:.4; }
-  .mcard.locked:hover{ transform:none; box-shadow:0 0 4px 4px rgba(11,213,237,.06), inset 0 6.5px 0 rgba(60,230,251,.28), inset 0 0 24px 6px rgba(0,111,124,.25); }
+  .mcard.locked:hover{ transform:none; box-shadow:0 0 4px 4px rgba(11,213,237,.06), inset 0 4px 0 rgba(60,230,251,.28), inset 0 0 24px 6px rgba(0,111,124,.25); }
   .mcard.locked .state{ color:var(--ice); }
   .mcard.soon .name{ color:var(--ice); }
-  @keyframes cardPulse{ 50%{ box-shadow:0 0 0 1px var(--cyan), 0 0 40px rgba(11,213,237,.6), inset 0 6.5px 0 rgba(160,245,255,1), inset 0 0 30px 9px rgba(0,150,166,.65); } }
+  @keyframes cardPulse{ 50%{ box-shadow:0 0 40px rgba(11,213,237,.6), inset 0 4px 0 rgba(160,245,255,1), inset 0 0 30px 9px rgba(0,150,166,.65); } }
   /* rating markers. Debrief (.star): ring split into 4 arcs, ice → cyan; earned = lit ring (turning slowly) + solid
      core, not earned = the ring dimmed. Mission cards (.star.mini): thin solid ring; earned = solid core inside. */
   .star{ width:30px; height:30px; display:block; overflow:visible; }
