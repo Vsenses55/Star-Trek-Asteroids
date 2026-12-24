@@ -375,3 +375,9 @@
 - Gates cut off at the start of Planetfall (Orlando, 2026-12-23): a valley spur between you and the first gate hid part of
   it, and with the mountain faded into the haze you only saw the bite. Gates are holographic markers, so they now draw over
   everything (depthTest off, renderOrder 20): never clipped by terrain, haze or far ranges. Same for the wormhole gates.
+- Planetfall hard lines, round 3 (Orlando, 2026-12-23): two real causes found by rendering 12 views (high start, sideways,
+  valley, canyon, from above): the height cap (min(h, 170…)) sliced the tallest peaks into flat, ruler-straight tops, and
+  the mountains ran right up to the edge of the 800-wide terrain mesh and ended in a cut wall. pfBase now raises mountains
+  beside the valley, peaks them ~150 out and lets them fall away (exp) into low ground with no cap, and fades everything to
+  ground level before the mesh edges (x ±318→400, both ends); the ground disc sits at 0.3 so the edge meets it level.
+  Course still clears the ground everywhere (min 11 at s≈2,675).

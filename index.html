@@ -1845,10 +1845,15 @@
     const d = Math.abs(x - pfCx(s)), w = pfHalfW(s), k = pfCanyon(s);
     const floor = 2 + 1.5*pfN(x*2, s*2);
     if (d < w) return floor + Math.pow(d/w, 3)*6;
+    // (2026-12-23, no-hard-edges rule) mountains rise beside the valley, peak, then fall away into low ground — no height
+    // cap (it sliced the tallest peaks into flat, ruler-straight tops) — and everything settles to ground level before the
+    // edge of the terrain mesh, so there's never a cut wall at the edge of the world
     const e = d - w;
-    let h = floor + 6 + e*(0.8 + 1.4*k)*(0.8 + 0.3*pfN(x, s));
-    h += Math.max(0, pfN(x*0.6, s*0.6))*44*Math.min(1, e/45);
-    return Math.min(h, 170 + 25*pfN(x*0.3, s*0.3));
+    const rise = 1 - Math.exp(-e/(28 - 12*k)), fall = Math.exp(-Math.max(0, e - 150)/110);
+    const n1 = pfN(x*0.6, s*0.6), n2 = pfN(x*0.3 + 40, s*0.3);
+    const m = ((70 + 55*k + 40*n2) + Math.max(0, n1)*42) * rise * fall;
+    const edge = pfStep(400, 318, Math.abs(x)) * pfStep(-300, -210, s) * pfStep(PF_L + 600, PF_L + 510, s);
+    return floor + (6 + m)*edge;
   }
   // the racing line: a long descent from the sky, a weave down the valley, then the canyon alternates low runs and
   // climbs over the rises
@@ -2149,7 +2154,7 @@
     damageShip(PF_SCRAPE, _t2);
   }
   function pfVisuals(t){
-    pfDisc.position.set(camera.position.x, -6, camera.position.z);
+    pfDisc.position.set(camera.position.x, 0.3, camera.position.z); // just under the lowest ground, so the terrain's edge meets it level
     pfHaze.position.copy(camera.position);
     pfRidges.position.set(camera.position.x, 0, camera.position.z);
     pfGlow.scale.setScalar(60 + 8*Math.sin(t*2.4));
