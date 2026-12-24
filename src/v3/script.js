@@ -1327,8 +1327,7 @@
   pfHaze.renderOrder = 5; pfGroup.add(pfHaze);
   // far ranges: rings of mountains out in the haze (follow the camera, like the sky), so the skyline is never a ruler-straight
   // line (Orlando 2026-12-23: "ruffle it up"). Atmospheric perspective: each is a pale silhouette only a shade off the haze —
-  // nearer a touch darker, farther a touch lighter — fading to exactly the haze colour at the ground line (no base edge),
-  // with a faint ridge line on top. Ridges are built from always-positive ripples, so they never flatten out. The low,
+  // nearer a touch darker, farther a touch lighter — fading to exactly the haze colour at the ground line (no base edge). Ridges are built from always-positive ripples, so they never flatten out. The low,
   // broken foothill ring sits closer in and only shows in Colony Defense, where the open basin needs it.
   const pfRidges = new THREE.Group(); pfGroup.add(pfRidges);
   const pfFoothills = new THREE.Group(); pfRidges.add(pfFoothills);
@@ -1347,7 +1346,7 @@
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx);
     parent.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors:true, fog:false, side:THREE.DoubleSide })));
-    parent.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(line), new THREE.LineBasicMaterial({ color:TEAL, transparent:true, opacity:lineOp, fog:false })));
+    // (no ridge outline — Orlando 2026-12-23: "no outlines"; the ranges are soft silhouettes only)
   });
   // the colony past the finish gate: line-art domes and a beacon (light column + glow, no fog, so it shows from far off)
   const PF_COL_S = PF_L + 110;
