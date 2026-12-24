@@ -364,3 +364,11 @@
   in from its own angle (±45–120°) and 1.16× scale, staggered by its draw-on delay. Lock-on: from 150 out to 70 out
   (gateLock) every stroke eases to its home angle (nearest half-turn) and the gate brightens. Passed / missed gates fade out
   locked. Same code drives the wormhole gates. The radar sweep wedges slowed to ≈20°/s.
+- Horizon v2 (same night, Orlando: "still hard-edged"): the old haze was brighter at the horizon than the fogged ground,
+  leaving a line where the ground ended. Now the dome below the horizon is exactly the fog colour (PF_HAZE #061a22), the
+  haze above thins out exponentially with a soft glow only above the line, and the output is dithered (no banding).
+  Added two rings of far mountain ranges out in the haze (pfRidges, r690 / r860, follow the camera): pale silhouettes a
+  shade off the haze (nearer a touch darker, farther a touch lighter) that fade to exactly the haze colour at the ground
+  line, with faint teal ridge lines — layered depth with no base edge.
+- RULE (Orlando, 2026-12-23): no hard edges anywhere in the game. Planet cores were opaque discs that cut a hard dark
+  circle out of the nebula; they now fade to clear toward the limb (shader core, renderOrder −1, still writes depth).
