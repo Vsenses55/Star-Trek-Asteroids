@@ -372,3 +372,6 @@
   line, with faint teal ridge lines — layered depth with no base edge.
 - RULE (Orlando, 2026-12-23): no hard edges anywhere in the game. Planet cores were opaque discs that cut a hard dark
   circle out of the nebula; they now fade to clear toward the limb (shader core, renderOrder −1, still writes depth).
+- Gates cut off at the start of Planetfall (Orlando, 2026-12-23): a valley spur between you and the first gate hid part of
+  it, and with the mountain faded into the haze you only saw the bite. Gates are holographic markers, so they now draw over
+  everything (depthTest off, renderOrder 20): never clipped by terrain, haze or far ranges. Same for the wormhole gates.

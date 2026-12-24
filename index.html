@@ -2393,7 +2393,7 @@
   function coreMat(layer){
     return new THREE.ShaderMaterial({ vertexShader:CORE_VS, fragmentShader:CORE_FS, extensions:{ derivatives:true },
       uniforms:{ uC:{ value:new THREE.Color(0x0bd5ed) }, uOp:{ value:1 }, uRev:{ value:0 }, uFlash:{ value:0 }, uLayer:{ value:layer }, uHi:{ value:0 }, uK:{ value:GK }, uT:{ value:0 }, uWR:{ value:0 }, uLA:{ value:new THREE.Vector4() }, uLI:{ value:new THREE.Vector4(1,1,1,1) }, uLP:{ value:new THREE.Vector4() } },
-      transparent:true, blending:THREE.AdditiveBlending, depthWrite:false, fog:false, side:THREE.DoubleSide });
+      transparent:true, blending:THREE.AdditiveBlending, depthWrite:false, depthTest:false, fog:false, side:THREE.DoubleSide });
   }
   // the four radial lines: start angle, turn speed (°/s, sign = direction), wander, breathing and pulse rates
   const GATE_LINES = [
@@ -2421,7 +2421,9 @@
   const gateLineGeos = gatePolys.map(p => ribbonGeo(asPolys([p]), GATE_LINE_W)), gateGlowGeos = gatePolys.map(p => glowGeo(asPolys([p]), GATE_GLOW_W));
   // one gate's meshes and materials (used by the time trial, and as scenery in the wormhole)
   function makeGateVisual(parent){
-    const add = { transparent:true, blending:THREE.AdditiveBlending, depthWrite:false, fog:false, side:THREE.DoubleSide }; // range fade is done by hand
+    // gates are holographic markers: drawn over everything (no depth test, late render order), so a hill, the haze or a far
+    // range between you and the gate can't bite a piece out of it (Orlando 2026-12-23: gates cut off at the start of Planetfall)
+    const add = { transparent:true, blending:THREE.AdditiveBlending, depthWrite:false, depthTest:false, fog:false, side:THREE.DoubleSide }; // range fade is done by hand
     const lineMat = new THREE.MeshBasicMaterial(Object.assign({ color:TEAL }, add));
     const glowMat = new THREE.MeshBasicMaterial(Object.assign({ color:TEAL, vertexColors:true, opacity:0.35 }, add));
     const dimMat = new THREE.MeshBasicMaterial(Object.assign({ color:TEAL }, add)); // the fine detail sits a step back
@@ -2447,6 +2449,7 @@
     core.add(ringM); core.add(marksM); sweep.add(sweepM);
     const grp = new THREE.Group(); grp.add(sweep); grp.add(core); grp.add(spin); grp.add(dial); grp.add(still);
     grp.visible = false;
+    grp.traverse(o => { if (o.isMesh) o.renderOrder = 20; }); // after the haze (5) and everything else
     parent.add(grp);
     return { grp, spin, dial, still, core, sweep, coreMats, strokes, pivots, lineTurners, lockK:0, lineMat, glowMat, dimMat, revealT:-1, state:'ahead', fade:0 };
   }
