@@ -1752,6 +1752,7 @@
     for (const pl of planets) pl.visible = gameMode !== 'wormhole' && !planetOn; // inside the tube: just the tube and the stars
     scene.background = gameMode === 'wormhole' ? nebulaDim : nebulaTex; // the tube gets a faint version so the wire tunnel still reads
     scene.fog.density = gameMode === 'wormhole' ? WH_FOG : planetOn ? PF_FOG : 0.0042;
+    scene.fog.color.setHex(planetOn ? PF_HAZE : 0x01060a); // the planet fades into its haze, not into black
     if (gameMode === 'trial'){ saucerTimer = Infinity; startTrial(); }
     else if (gameMode === 'wormhole'){ saucerTimer = 24; startWormhole(); }
     else if (gameMode === 'defender'){ saucerTimer = Infinity; dfStart(); }
@@ -1894,6 +1895,23 @@
   // a dark ground disc under everything that follows you, so no stars show below the horizon past the terrain's edge
   const pfDisc = new THREE.Mesh(new THREE.CircleGeometry(1300, 48), new THREE.MeshBasicMaterial({ color:0x01060a }));
   pfDisc.rotation.x = -Math.PI/2; pfGroup.add(pfDisc);
+  // horizon haze (2026-12-23, Orlando: the skyline was a hard cut-out against the nebula). On the planet the fog is a dark
+  // teal haze (PF_HAZE) instead of near-black, and an inside-out dome that follows the camera carries it across the
+  // horizon: solid haze below it, a faint glow band at it, fading into the sky by ~17° up. Terrain lines and the ground
+  // fade into the same colour with distance, so the ground melts into the sky instead of ending in an edge.
+  const PF_HAZE = 0x071d26;
+  const pfHaze = new THREE.Mesh(new THREE.SphereGeometry(950, 48, 24), new THREE.ShaderMaterial({
+    uniforms:{ uC:{ value:new THREE.Color(PF_HAZE) } },
+    vertexShader:'varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader:`uniform vec3 uC; varying vec3 vD;
+      void main(){
+        float e = vD.y;
+        float a = 1.0 - smoothstep(-0.01, 0.3, e); a = a*a*(3.0 - 2.0*a);
+        vec3 c = uC * (1.0 + 0.55*exp(-abs(e)*22.0));   // a little brighter right at the horizon
+        gl_FragColor = vec4(c, a);
+      }`,
+    side:THREE.BackSide, transparent:true, depthWrite:false, fog:false }));
+  pfHaze.renderOrder = 5; pfGroup.add(pfHaze);
   // the colony past the finish gate: line-art domes and a beacon (light column + glow, no fog, so it shows from far off)
   const PF_COL_S = PF_L + 110;
   let pfBeacon = null; // the colony's light column (Part 1 only)
@@ -2097,6 +2115,7 @@
   }
   function pfVisuals(t){
     pfDisc.position.set(camera.position.x, -6, camera.position.z);
+    pfHaze.position.copy(camera.position);
     pfGlow.scale.setScalar(60 + 8*Math.sin(t*2.4));
   }
 
@@ -2233,7 +2252,43 @@
   const GATE_DETAIL = [ // [polylines, layer, delay, duration]
     [dialTop, 'dial', 0.34, 0.42], [dialBot, 'dial', 0.4, 0.34], // (centre pip + side ladders removed 2026-12-23: read as an ugly crosshair)
   ].map(([list, layer, delay, dur]) => ({ geo:ribbonGeo(asPolys(list), GATE_LINE_W), layer, delay, dur }));
-  const DIAL_SPIN = 0.22; // rad/s, the opposite way to the brackets
+  const DIAL_SPIN = 0.22; // rad/s, the opposite way to the brackets (passed / missed gates only)
+  // --- gate motion (2026-12-23, Orlando: "make each line independent… elevate the animation"). Every stroke — the
+  //     six bracket strokes, both dials and the four radial lines — has its own turner: it holds, then turns to a new angle
+  //     on a quintic ease, then holds again, each on its own rhythm and direction, with a slow drift while it waits, so
+  //     nothing moves in step. On reveal each stroke flies in from its own angle, staggered. As you close in (gateLock) every
+  //     stroke eases to its home angle and the gate brightens: it locks on. [step °, hold s, move s, dir (0 = either)]
+  const GATE_TURN = [
+    [[70, 150], [1.3, 2.6], [0.75, 1.15], -1], // top arc
+    [[70, 150], [1.6, 3.0], [0.75, 1.15],  1], // bottom arc
+    [[25, 70],  [0.9, 2.1], [0.55, 0.85],  1], // outer bracket, left
+    [[25, 70],  [1.1, 2.4], [0.55, 0.85], -1], // outer bracket, right
+    [[40, 110], [0.8, 1.9], [0.5, 0.8],   -1], // inner bracket, left
+    [[40, 110], [1.0, 2.2], [0.5, 0.8],    1], // inner bracket, right
+  ];
+  const DIAL_TURN = [[[15, 45], [2.0, 3.6], [1.0, 1.6], 1], [[15, 45], [2.3, 3.9], [1.0, 1.6], -1]];
+  const LINE_TURN = [[20, 80], [0.7, 2.4], [0.5, 0.95], 0];
+  const rr = ([a, b]) => a + Math.random()*(b - a);
+  const easeIO5 = k => k < 0.5 ? 16*k*k*k*k*k : 1 - Math.pow(-2*k + 2, 5)/2;
+  const makeTurner = (c, base) => ({ c, base, ang:base, from:base, to:base, t:0, dur:0, mv:0, wait:rr(c[1])*0.6, drift:(Math.random() < 0.5 ? -1 : 1)*(1.5 + Math.random()*3) });
+  function turn(tr, dt, calm){
+    if (tr.dur > 0){ // mid-move: finish it, even when locking on
+      tr.t += dt; const k = Math.min(1, tr.t / tr.dur);
+      tr.ang = tr.from + (tr.to - tr.from)*easeIO5(k); tr.mv = Math.sin(Math.PI*k);
+      if (k >= 1){ tr.dur = 0; tr.mv = 0; tr.wait = rr(tr.c[1]); }
+      return;
+    }
+    if (calm) return;
+    tr.ang += tr.drift*dt;
+    if ((tr.wait -= dt) <= 0){
+      tr.from = tr.ang; tr.to = tr.ang + (tr.c[3] || (Math.random() < 0.5 ? -1 : 1))*rr(tr.c[0]);
+      tr.t = 0; tr.dur = rr(tr.c[2]);
+    }
+  }
+  // where a turner sits once the gate locks on: the nearest half-turn of its home (the strokes come in mirrored pairs,
+  // and the radial lines run through the centre, so a half-turn looks the same); measured from where it's heading
+  const lockAngle = (tr, lockK) => { const a = tr.dur > 0 ? tr.to : tr.ang, home = tr.base + Math.round((a - tr.base)/180)*180, s = lockK*lockK*(3 - 2*lockK); return tr.ang + (home - tr.ang)*s; };
+  const gateLock = d => clamp((150 - d) / 80, 0, 1); // starts locking on 150 out, fully locked at 70
 
   // --- gate core (2026-12-16, Orlando's updated HUD_Circles.svg + radar-scope reference: "less flat, not a plain
   //     drawing"): drawn by a shader on three planes inside each gate, in the SVG's own units (main circle r63 = 63 here):
@@ -2270,7 +2325,7 @@
         // wedges and lines turn independently (uWR / uLR, degrees); the lines stay inside the main ring
         float aw = mod(a - uWR + 720.0, 360.0);
         float w1 = inArc(aw, 34.5, 58.1, 0.4), w2 = inArc(aw, 139.1, 162.8, 0.4);
-        float wedge = (w1 + w2) * step(r, 63.0) * (0.02 + 0.13*pow(r/63.0, 2.2));
+        float wedge = (w1 + w2) * (1.0 - smoothstep(61.0, 64.0, r)) * (0.02 + 0.13*pow(r/63.0, 2.2));
         // four radial hairlines (Orlando 2026-12-23: four, animating independently): each turns at its own speed and direction
         // (uLA, degrees), breathes on its own beat (uLI), brightens toward the rim, and carries a small bright pulse that runs
         // out from the centre (uLP, 0 → 1)
@@ -2278,9 +2333,9 @@
         for (int i = 0; i < 4; i++){
           float th = radians(uLA[i]); vec2 d = vec2(cos(th), sin(th));
           float off = abs(dot(q, vec2(-d.y, d.x))), along = abs(dot(q, d));
-          float fadeEnd = 1.0 - smoothstep(50.0, 61.0, along);
-          float body = ln(off, 0.12, aa) * fadeEnd * (0.12 + 0.3*along/61.0);
-          float pulse = exp(-pow((along - uLP[i]*61.0) / 3.5, 2.0)) * ln(off, 0.2, aa) * fadeEnd;
+          float fadeEnd = (1.0 - smoothstep(74.0, 88.0, along)) * smoothstep(4.0, 26.0, along);
+          float body = ln(off, 0.12, aa) * fadeEnd * (0.1 + 0.32*smoothstep(0.0, 70.0, along));
+          float pulse = exp(-pow((along - uLP[i]*84.0) / 3.5, 2.0)) * ln(off, 0.2, aa) * fadeEnd;
           edges += (body + pulse*0.9) * uLI[i];
         }
         col = uC*(wedge*uRev + edges*uRev);
@@ -2314,15 +2369,16 @@
   function setCore(g, c, op, flash){
     const t = reduceMotion ? 0 : performance.now() / 1000;
     for (const m of g.coreMats){ m.uniforms.uC.value.copy(c); m.uniforms.uOp.value = op; m.uniforms.uFlash.value = flash || 0; m.uniforms.uT.value = t; }
-    // scope wedges sweep round like a radar (≈26°/s); the four radial lines each do their own thing
-    const u = g.coreMats[1].uniforms;
-    u.uWR.value = (t * 26) % 360;
+    // scope wedges sweep round like a radar (≈20°/s); the four radial lines follow their own turners (see GATE_TURN)
+    const u = g.coreMats[1].uniforms, lk = g.lockK || 0;
+    u.uWR.value = (t * 20) % 360;
     const LA = u.uLA.value, LI = u.uLI.value, LP = u.uLP.value;
     for (let i = 0; i < 4; i++){
-      const L = GATE_LINES[i];
-      LA.setComponent(i, (L.base + L.speed*t + L.wob*Math.sin(t*L.wf + i*1.3)) % 360);       // turn, with a little wander
-      const br = 0.5 + 0.5*Math.sin(t*L.bf + i*1.7); LI.setComponent(i, 0.35 + 0.65*br*br);    // breathe
-      LP.setComponent(i, (t*L.pf + L.base/360) % 1);                                           // pulse running out to the rim
+      const L = GATE_LINES[i], tr = g.lineTurners[i];
+      LA.setComponent(i, lockAngle(tr, lk) % 360);
+      const br = 0.5 + 0.5*Math.sin(t*L.bf + i*1.7);
+      LI.setComponent(i, 0.3 + 0.45*br*br + 0.75*tr.mv + 0.35*lk);                            // breathe; flare while turning; brighter locked
+      LP.setComponent(i, (t*L.pf + L.base/360) % 1);                                           // pulse running out past the ring
     }
   }
 
@@ -2335,16 +2391,20 @@
     const dimMat = new THREE.MeshBasicMaterial(Object.assign({ color:TEAL }, add)); // the fine detail sits a step back
     const spin = new THREE.Group(), dial = new THREE.Group(), still = new THREE.Group(), strokes = [];
     const cloneGeo = src => { const g2 = src.clone(); g2.userData = src.userData; return g2; };
+    const pivots = []; // every stroke turns on its own pivot (see GATE_TURN)
     GATE_PATHS.forEach((pd, j) => {
       const line = new THREE.Mesh(cloneGeo(gateLineGeos[j]), lineMat), glow = new THREE.Mesh(cloneGeo(gateGlowGeos[j]), glowMat);
-      spin.add(glow); spin.add(line);
+      const piv = new THREE.Group(); piv.add(glow); piv.add(line); spin.add(piv);
+      pivots.push({ obj:piv, tr:makeTurner(GATE_TURN[j], 0), delay:pd[1], revOff:0 });
       strokes.push({ line, glow, delay:pd[1], dur:pd[2] });
     });
-    for (const d of GATE_DETAIL){
+    GATE_DETAIL.forEach((d, j) => {
       const line = new THREE.Mesh(cloneGeo(d.geo), dimMat);
-      (d.layer === 'dial' ? dial : still).add(line);
+      const piv = new THREE.Group(); piv.add(line); (d.layer === 'dial' ? dial : still).add(piv);
+      pivots.push({ obj:piv, tr:makeTurner(DIAL_TURN[j % DIAL_TURN.length], 0), delay:d.delay, revOff:0 });
       strokes.push({ line, glow:null, delay:d.delay, dur:d.dur });
-    }
+    });
+    const lineTurners = GATE_LINES.map(L => makeTurner(LINE_TURN, L.base));
     const core = new THREE.Group(), sweep = new THREE.Group(), coreMats = [coreMat(0), coreMat(1), coreMat(2)];
     const ringM = new THREE.Mesh(coreGeo, coreMats[0]), sweepM = new THREE.Mesh(coreGeo, coreMats[1]), marksM = new THREE.Mesh(coreGeo, coreMats[2]);
     sweepM.position.z = 2.5; marksM.position.z = -1.5; ringM.renderOrder = sweepM.renderOrder = marksM.renderOrder = 1;
@@ -2352,7 +2412,7 @@
     const grp = new THREE.Group(); grp.add(sweep); grp.add(core); grp.add(spin); grp.add(dial); grp.add(still);
     grp.visible = false;
     parent.add(grp);
-    return { grp, spin, dial, still, core, sweep, coreMats, strokes, lineMat, glowMat, dimMat, revealT:-1, state:'ahead', fade:0 };
+    return { grp, spin, dial, still, core, sweep, coreMats, strokes, pivots, lineTurners, lockK:0, lineMat, glowMat, dimMat, revealT:-1, state:'ahead', fade:0 };
   }
   const gates = [];
   for (let i=0;i<GATE_MAX;i++){
@@ -2386,11 +2446,27 @@
       if (s.glow){ const gu = s.glow.geometry.userData; s.glow.geometry.setDrawRange(0, Math.round(e * gu.segs) * gu.per); }
     }
   }
-  // the layers: brackets turn one way, the dial the other; all settle in together
-  function poseGate(g, scale, rot, dialRot){
-    for (const l of [g.spin, g.dial, g.still, g.core, g.sweep]) l.scale.setScalar(scale);
-    g.spin.rotation.z = rot; g.dial.rotation.z = dialRot;
-    g.coreMats[0].uniforms.uHi.value = rot * 180 / Math.PI;   // the highlight arc rides round with the brackets
+  // a fresh reveal: every stroke back home, each with its own fly-in angle
+  function resetGateAnim(g){
+    for (const p of g.pivots){ Object.assign(p.tr, { ang:0, from:0, to:0, dur:0, mv:0, wait:0.4 + rr(p.tr.c[1])*0.6 }); p.revOff = (Math.random() < 0.5 ? -1 : 1)*(45 + Math.random()*75); }
+    for (const tr of g.lineTurners) Object.assign(tr, { ang:tr.base + (Math.random() - 0.5)*60, dur:0, mv:0, wait:rr(tr.c[1])*0.5 });
+    g.lockK = 0;
+  }
+  // one frame of a gate's motion: the whole gate settles in from 1.22×, each stroke flies in on its own (staggered by its
+  // draw-on delay), turns on its own turner, and eases home as lockK rises
+  function animGate(g, dt, rt, lockK){
+    const k = 1 - Math.pow(1 - clamp(rt / GATE_REVEAL, 0, 1), 3);
+    for (const l of [g.spin, g.dial, g.still, g.core, g.sweep]) l.scale.setScalar(1.22 - 0.22*k);
+    const calm = reduceMotion || lockK > 0.01;
+    for (const p of g.pivots){
+      turn(p.tr, dt, calm);
+      const re = 1 - Math.pow(1 - clamp((rt - p.delay) / 0.75, 0, 1), 4);
+      p.obj.rotation.z = (lockAngle(p.tr, lockK) + p.revOff*(1 - re)) * DEG;
+      p.obj.scale.setScalar(1 + 0.16*(1 - re));
+    }
+    for (const tr of g.lineTurners) turn(tr, dt, calm);
+    g.lockK = lockK;
+    g.coreMats[0].uniforms.uHi.value = g.pivots[0].obj.rotation.z / DEG;   // the highlight arc rides round with the top arc
   }
   function sfxGateReveal(){
     const ac = audio(); if (!ac) return;
@@ -2496,7 +2572,7 @@
     Object.assign(trial, { boost:1, boostGain:0, boostEmpty:0 });
     Object.assign(trial, { next:0, mustPass:false, goBack:false, left:TRIAL_START, lap:0, penalty:0, clean:0, missed:0,
       passNote:0, missNote:0, lastBonus:0, lastGate:0, shipU:0, shipIdx:0, offCourse:false });
-    for (const g of gates){ g.state = 'ahead'; g.fade = 0; g.revealT = -1; g.grp.visible = false; g.grp.scale.setScalar(1); poseGate(g, 1, 0, 0); }
+    for (const g of gates){ g.state = 'ahead'; g.fade = 0; g.revealT = -1; g.grp.visible = false; g.grp.scale.setScalar(1); resetGateAnim(g); animGate(g, 0, 99, 0); }
     courseFrame(0, ship.pos, _cTan, _cRight, _cUp);
     ship.pos.addScaledVector(_cUp, RIDE_H);
     ship.yaw = Math.atan2(-_cTan.x, -_cTan.z);
@@ -2611,7 +2687,7 @@
         g.fade -= rawDt;
         const k = Math.max(0, g.fade / (g.state === 'missed' ? 0.9 : 0.6));
         const c = g.state === 'missed' ? RED : ICE;
-        drawGate(g, 99); poseGate(g, 1, g.spin.rotation.z - GATE_SPIN * rawDt, g.dial.rotation.z + DIAL_SPIN * rawDt);
+        drawGate(g, 99); animGate(g, rawDt, 99, 1);
         g.lineMat.color.copy(c); g.glowMat.color.copy(c); g.dimMat.color.copy(c);
         g.lineMat.opacity = k; g.glowMat.opacity = 0.6*k; g.dimMat.opacity = k;
         setCore(g, c, k, g.state === 'passed' ? 1 - k : 0);
@@ -2621,23 +2697,23 @@
       if (i !== trial.next){ g.grp.visible = false; g.revealT = -1; continue; } // only the next gate is shown
       if (g.revealT < 0){
         if (mission !== 'flying'){ g.grp.visible = false; continue; } // first gate reveals once you engage
-        g.revealT = reduceMotion ? GATE_REVEAL + 1 : 0;
+        g.revealT = reduceMotion ? GATE_REVEAL + 1 : 0; resetGateAnim(g);
         if (!reduceMotion) sfxGateReveal();
       }
       g.grp.visible = true;
       g.revealT += rawDt;
       const rt = g.revealT, k = 1 - Math.pow(1 - clamp(rt / GATE_REVEAL, 0, 1), 3);
-      drawGate(g, rt);
-      poseGate(g, 1.22 - 0.22*k, (1 - k) * 0.45 - (reduceMotion ? 0 : GATE_SPIN * rt), -(1 - k) * 0.3 + (reduceMotion ? 0 : DIAL_SPIN * rt));
       const gd = ship.pos.distanceTo(g.pos), far = clamp(1.25 - gd / 520, 0.12, 1);
+      drawGate(g, rt);
+      animGate(g, rawDt, rt, gateLock(gd));
       gateWidth(g, gd);
       const c = trial.mustPass || trial.goBack ? AMBER : g.finish ? ICE : TEAL;
       const pulse = 0.75 + 0.25*Math.sin(t*6), flash = Math.max(0, 1 - Math.abs(rt - GATE_REVEAL) / 0.3); // brief glow as it locks in
       g.lineMat.color.copy(c); g.glowMat.color.copy(c); g.dimMat.color.copy(c);
       g.lineMat.opacity = 0.5 + 0.5*k; // full strength: the stroke is so fine it needs it at any range
       g.dimMat.opacity = 0.5 + 0.5*k;
-      g.glowMat.opacity = 0.35*pulse + 0.45*flash;
-      setCore(g, c, (0.8 + 0.2*pulse) * (0.55 + 0.45*far), flash);
+      g.glowMat.opacity = 0.35*pulse + 0.45*flash + 0.3*g.lockK;
+      setCore(g, c, (0.8 + 0.2*pulse) * (0.55 + 0.45*far) + 0.25*g.lockK, flash);
     }
   }
 
@@ -2993,7 +3069,7 @@
         if (g.fade <= 0){ g.grp.visible = false; continue; }
         g.fade -= rawDt;
         const k = Math.max(0, g.fade / 0.6);
-        drawGate(g, 99); poseGate(g, 1, g.spin.rotation.z - GATE_SPIN * rawDt, g.dial.rotation.z + DIAL_SPIN * rawDt);
+        drawGate(g, 99); animGate(g, rawDt, 99, 1);
         g.lineMat.color.copy(ICE); g.glowMat.color.copy(ICE); g.dimMat.color.copy(ICE);
         g.lineMat.opacity = k; g.glowMat.opacity = 0.6*k; g.dimMat.opacity = k;
         setCore(g, ICE, k, 1 - k);
@@ -3001,13 +3077,13 @@
         continue;
       }
       if (d > WH_GATE_SHOW){ g.grp.visible = false; continue; }
-      if (g.revealT < 0) g.revealT = reduceMotion ? GATE_REVEAL + 1 : 0;
+      if (g.revealT < 0){ g.revealT = reduceMotion ? GATE_REVEAL + 1 : 0; resetGateAnim(g); }
       g.grp.visible = true;
       g.revealT += rawDt;
       const rt = g.revealT, k = 1 - Math.pow(1 - clamp(rt / GATE_REVEAL, 0, 1), 3);
-      drawGate(g, rt);
-      poseGate(g, 1.22 - 0.22*k, (1 - k) * 0.45 - (reduceMotion ? 0 : GATE_SPIN * rt), -(1 - k) * 0.3 + (reduceMotion ? 0 : DIAL_SPIN * rt));
       const gd = ship.pos.distanceTo(g.pos), far = clamp(1.25 - gd / 520, 0.12, 1);
+      drawGate(g, rt);
+      animGate(g, rawDt, rt, gateLock(gd / WH_GATE_S));
       gateWidth(g, gd / WH_GATE_S); // widths are in the gate's own (unscaled) units
       const c = g.finish ? ICE : TEAL, pulse = 0.75 + 0.25*Math.sin(t*6), flash = Math.max(0, 1 - Math.abs(rt - GATE_REVEAL) / 0.3);
       const fadeIn = clamp((WH_GATE_SHOW - d) / 120, 0, 1); // no pop when it comes into range

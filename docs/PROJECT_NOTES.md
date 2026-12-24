@@ -350,3 +350,17 @@
   tall domed head tapering to a narrow chin, glowing slanted almond eyes (+ a soft glow sprite so they read from far off),
   thin neck, ribcage tapering to a thin waist, long arms, thin legs — low-poly parts drawn as ice wireframe over a dark
   fill (makeAlien / dfAlienParts). Lines and eyes turn red while one is being taken, white while falling.
+
+## Polish — soft horizon + gate motion (2026-12-23)
+- Planet horizon (Orlando: hard-edged, "looks lazy"): the flat ground disc ended in a crisp skyline against the new nebula.
+  On the planet the fog is now a dark teal haze (PF_HAZE #071d26) instead of near-black, and an inside-out dome (pfHaze,
+  r950, follows the camera) carries it across the horizon: solid below, a faint glow right at it, fading out by ~17° up.
+  Terrain lines and the ground fade into the same colour, so the ground melts into the sky. Applies to missions 7 and 8.
+- Gates (Orlando: "make each line independent… elevate the animation… looks amateur"): every stroke now has its own
+  turner — the six bracket strokes (top/bottom arcs, outer and inner brackets), both dials and the four radial lines. Each
+  holds (≈0.8–3 s, drifting slowly), then turns to a new angle on a quintic ease-in-out (0.5–1.2 s), in its own direction
+  and step size (GATE_TURN / DIAL_TURN / LINE_TURN), so nothing moves in step. Radial lines flare while turning and now run
+  out through the ring to the outer arcs (as in the Gates Reference), fading in from the centre. Reveal: each stroke flies
+  in from its own angle (±45–120°) and 1.16× scale, staggered by its draw-on delay. Lock-on: from 150 out to 70 out
+  (gateLock) every stroke eases to its home angle (nearest half-turn) and the gate brightens. Passed / missed gates fade out
+  locked. Same code drives the wormhole gates. The radar sweep wedges slowed to ≈20°/s.
