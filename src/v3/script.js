@@ -1152,7 +1152,6 @@
     const planetOn = pfWorld(); // the planet: terrain + its own sky; no open-space planets or near-star volume
     dfGroup.visible = gameMode === 'defender'; if (gameMode !== 'defender') dfClear();
     pfBeacon.visible = pfGlow.visible = gameMode !== 'defender'; // Part 2 is played at the colony: no beacon in your face
-    pfFoothills.visible = gameMode === 'defender'; // the open basin gets a broken foothill skyline
     pfGroup.visible = planetOn; dust.visible = !planetOn; pf.agl = 99; pf.scrapeNote = 0; pf.ahead = Infinity;
     if (pf.outro >= 0){ pf.outro = -1; pfEndOutro(); }
     for (const r of [railGlow, railL, railR]) r.visible = !planetOn; // Planetfall: no leading arrows (Orlando 2026-12-15)
@@ -1316,48 +1315,27 @@
   // ground meets it with no seam (the old brighter band left a line where the ground ended); above it the haze thins out
   // exponentially (no smoothstep shoulder to read as an edge), the glow sits only above the horizon, and the output is
   // dithered so the long gradient doesn't band.
-  const PF_HAZE = 0x061a22;
+  const PF_HAZE = 0x020609; // (Orlando: "just fade it out into the dark") near-black, so the distance simply goes dark
   const pfHaze = new THREE.Mesh(new THREE.SphereGeometry(950, 64, 32), new THREE.ShaderMaterial({
     uniforms:{ uC:{ value:new THREE.Color(PF_HAZE) } },
     vertexShader:'varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader:`uniform vec3 uC; varying vec3 vD;
       void main(){
         float e = vD.y, up = max(e, 0.0);
-        float a = exp(-up*7.5);                                  // 1 at and below the horizon, ~0.5 at 5°, ~0.1 at 18°
-        vec3 c = uC * (1.0 + 0.45*(1.0 - exp(-up*60.0))*exp(-up*9.0)); // a soft glow just above the horizon, none below
+        float a = exp(-up*4.0);                                  // solid dark at and below the horizon, thinning slowly up the sky
+        vec3 c = uC;
         float n = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233)))*43758.5453) - 0.5;
         gl_FragColor = vec4(c + n/255.0, a);
       }`,
     side:THREE.BackSide, transparent:true, depthWrite:false, fog:false }));
   pfHaze.renderOrder = 5; pfGroup.add(pfHaze);
-  // far ranges: rings of mountains out in the haze (follow the camera, like the sky), so the skyline is never a ruler-straight
-  // line (Orlando 2026-12-23: "ruffle it up"). Atmospheric perspective: each is a pale silhouette only a shade off the haze —
-  // nearer a touch darker, farther a touch lighter — fading to exactly the haze colour at the ground line (no base edge). Ridges are built from always-positive ripples, so they never flatten out. The low,
-  // broken foothill ring sits closer in and only shows in Colony Defense, where the open basin needs it.
-  const pfRidges = new THREE.Group(); pfGroup.add(pfRidges);
-  const pfFoothills = new THREE.Group(); pfRidges.add(pfFoothills);
-  [[520, 0.9, 0.22, 13, 0.45, pfFoothills], [690, 0.82, 0.3, 31, 1, pfRidges], [860, 1.18, 0.16, 57, 1.3, pfRidges]].forEach(([R, shade, lineOp, seed, sc, parent]) => {
-    const rnd = _rnd(seed), N = 420, ph = Array.from({ length:6 }, () => rnd()*Math.PI*2);
-    const w = (a, f, p) => 0.5 + 0.5*Math.sin(a*f + p);
-    const hAt = a => sc*(10 + 44*Math.pow(1 - Math.abs(Math.sin(a*2.5 + ph[0])), 1.6) + 20*w(a, 6, ph[1]) + 11*w(a, 13, ph[2]) + 6*w(a, 29, ph[3]) + 3.5*w(a, 61, ph[4]) + 2*w(a, 127, ph[5]));
-    const haze = new THREE.Color(PF_HAZE), top = haze.clone().multiplyScalar(shade), pos = [], col = [], idx = [], line = [];
-    const rows = h => [[-60, 0], [4, 0], [4 + (h - 4)*0.45, 0.6], [h, 1]]; // [y, how much of the peak shade]
-    for (let i=0;i<=N;i++){
-      const a = i/N*Math.PI*2, x = Math.cos(a)*R, z = Math.sin(a)*R, h = hAt(a);
-      for (const [y, k] of rows(h)){ const c = haze.clone().lerp(top, k); pos.push(x, y, z); col.push(c.r, c.g, c.b); }
-      if (i < N){ const k = i*4; for (let r=0;r<3;r++) idx.push(k+r, k+r+1, k+r+4, k+r+1, k+r+5, k+r+4); }
-      line.push(new THREE.Vector3(x, h, z));
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx);
-    parent.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors:true, fog:false, side:THREE.DoubleSide })));
-    // (no ridge outline — Orlando 2026-12-23: "no outlines"; the ranges are soft silhouettes only)
-  });
+
   // the colony past the finish gate: line-art domes and a beacon (light column + glow, no fog, so it shows from far off)
   const PF_COL_S = PF_L + 110;
   let pfBeacon = null; // the colony's light column (Part 1 only)
   const pfGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map:glowTexture('rgba(255,255,255,1)', 'rgba(209,250,255,0.45)'), transparent:true,
-    blending:THREE.AdditiveBlending, depthWrite:false, fog:false, opacity:0.85 }));
+    blending:THREE.AdditiveBlending, depthWrite:false, depthTest:false, fog:false, opacity:0.85 }));
+  pfGlow.renderOrder = 20;
   (() => {
     const x0 = pfCx(PF_COL_S), yb = pfH(x0, PF_COL_S);
     const mat = new THREE.LineBasicMaterial({ color:ICE, transparent:true, opacity:0.95 });
@@ -1367,7 +1345,7 @@
       for (const m of [new THREE.Mesh(g, dark), new THREE.LineSegments(new THREE.WireframeGeometry(g), mat)]){ m.position.set(x0 + dx, y, -(PF_COL_S - dz)); pfGroup.add(m); }
     });
     const beam = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(x0, yb, -PF_COL_S), new THREE.Vector3(x0, yb + 280, -PF_COL_S)]);
-    pfBeacon = new THREE.Line(beam, new THREE.LineBasicMaterial({ color:ICE, transparent:true, opacity:0.6, blending:THREE.AdditiveBlending, depthWrite:false, fog:false })); pfGroup.add(pfBeacon);
+    pfBeacon = new THREE.Line(beam, new THREE.LineBasicMaterial({ color:ICE, transparent:true, opacity:0.6, blending:THREE.AdditiveBlending, depthWrite:false, depthTest:false, fog:false })); pfBeacon.renderOrder = 20; pfGroup.add(pfBeacon); // a marker, like the gates: never hidden
     pfGlow.position.set(x0, yb + 26, -PF_COL_S); pfGroup.add(pfGlow);
   })();
   // the planet's own sky: a big plexus world and a moon over the mountains (the open-space planets are hidden here)
@@ -1557,7 +1535,6 @@
   function pfVisuals(t){
     pfDisc.position.set(camera.position.x, 0.3, camera.position.z); // just under the lowest ground, so the terrain's edge meets it level
     pfHaze.position.copy(camera.position);
-    pfRidges.position.set(camera.position.x, 0, camera.position.z);
     pfGlow.scale.setScalar(60 + 8*Math.sin(t*2.4));
   }
 

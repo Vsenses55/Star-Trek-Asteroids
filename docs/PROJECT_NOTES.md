@@ -381,3 +381,8 @@
   beside the valley, peaks them ~150 out and lets them fall away (exp) into low ground with no cap, and fades everything to
   ground level before the mesh edges (x ±318→400, both ends); the ground disc sits at 0.3 so the edge meets it level.
   Course still clears the ground everywhere (min 11 at s≈2,675).
+- Final for the night (Orlando: "just fade it out into the dark… no hard edge lines anywhere, period"): the far mountain
+  rings and the teal haze band are gone. The planet's fog is near-black (PF_HAZE #020609) and the dome is solid dark at and
+  below the horizon, thinning slowly up the sky (exp(-4·elevation)), so the distance simply fades into darkness. Mountains
+  have no height cap and fall away before the terrain's edge (no flat tops, no cut walls). Checked from 12 Planetfall
+  views + Colony Defense, brightened 2.5×: no lines.
